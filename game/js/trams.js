@@ -369,6 +369,7 @@ const Trams = (() => {
     return tr.path.northTurn?10.4:9.8;
   }
   const fleet = [];
+  let pathBoundTokens=new WeakMap(),pathBoundSerial=0;
   let clock = 0,frame=null;
   let live = null;          // { at, list } from js/live.js
   const listeners = [];
@@ -480,6 +481,7 @@ const Trams = (() => {
   function spawn() {
     scheduleKey=null;
     fleet.length=0;
+    pathBoundTokens=new WeakMap();
     for(const r of routes){
       for(const [index,p] of r.paths.entries()){
         // Some second shapes already run back toward the first origin.
@@ -510,6 +512,7 @@ const Trams = (() => {
       }
     }
     for(const tr of fleet){
+      pathBoundTokens.set(tr,{path:tr.path,actorGeneration:++pathBoundSerial});
       Object.assign(tr,{kind:'tram',source:'sim',num:tr.route.num,
         r:{id:tr.runId,stops:tr.path.stops},passengers:[],platformVisit:0});
       Object.defineProperties(tr,{
@@ -1167,6 +1170,103 @@ const Trams = (() => {
     return travel;
   }
 
+  // Continuous directional path body bounds for local geometric admission prepasses.
+  // Not an advance simulation: stops, dwell, signals, occupants and ownership are
+  // separate. Never crosses a turnback or extrapolates an uncontrolled actor.
+  // actorGeneration identifies this spawned object/path only. Revalidate its
+  // source clock/s/dir and active lifecycle each epoch; not a durable lease.
+  function tramPathIdentity(tr){
+    const token=pathBoundTokens.get(tr);
+    return token?.path===tr.path?token.actorGeneration:null;
+  }
+  function previewTramBodyBounds(tr,travel,{maxSections=768,maxSectionLength=.05}={}){
+    if(!Number.isInteger(maxSections)||maxSections<1||maxSections>768||
+       !Number.isFinite(maxSectionLength)||maxSectionLength<=0||maxSectionLength>.05)
+      throw new RangeError('Invalid tram body bound');
+    const beforeClock=clock,sourceS=tr?.s??null,sourceDir=tr?.dir??null;
+    let actorGeneration=null;
+    const out=(reason,rows=[],unknown=[])=>Object.freeze({actorId:tr?.id??null,
+      actorGeneration,sourceClock:beforeClock,sourceS,sourceDir,requestedTravel:travel,
+      revision:'tram-path-body-bounds-1',stopReason:reason,complete:reason==='bounded',
+      rows:Object.freeze(rows),unknown:Object.freeze(unknown),directionHorizonOnly:true,
+      turnbackFutureCovered:false,clearanceProven:false,admissionSupported:false});
+    if(!Number.isFinite(travel)||travel<0||travel>32)return out('invalid-travel');
+    if(!tr||!fleet.includes(tr)||tr.parked||tr.gone||tr.source!=='sim'||!tr.path||
+       ![1,-1].includes(tr.dir)||!Number.isFinite(tr.s)||serviceRepresented(tr)||
+       typeof RailGeometry==='undefined'||typeof RailGeometry.trackBounds!=='function'||
+       typeof VehicleGeometry==='undefined')return out('unsupported-source');
+    const p=tr.path,start=p.serviceStart??p.startS??0,end=p.endS??p.len;
+    if(![start,end,p.len].every(Number.isFinite)||start<0||end>p.len||start>end||
+       tr.s<start||tr.s>end||!Array.isArray(p.cum)||p.cum.length<2||p.cum.length>10000||
+       !Array.isArray(p.pts)||p.pts.length!==p.cum.length||p.pts.some(q=>!Array.isArray(q)||q.length<2||!Number.isFinite(q[0])||!Number.isFinite(q[1]))||p.cum[0]!==0||p.cum.at(-1)!==p.len||
+       p.cum.some((v,i)=>!Number.isFinite(v)||(i>0&&v<=p.cum[i-1])))return out('path-domain');
+    const remaining=(turnback(tr)-tr.s)*tr.dir;
+    if(travel>remaining)return out('turnback-limit');
+    const dst=travel===remaining?turnback(tr):tr.s+tr.dir*travel;
+    if(!Number.isFinite(dst)||dst<start||dst>end)return out('path-domain');
+    actorGeneration=tramPathIdentity(tr);if(actorGeneration===null)return out('actor-generation');
+    const dv=new DataView(new ArrayBuffer(8)),finite=Number.isFinite;
+    function adjacent(x,d){
+      if(!finite(x))throw Error('nonfinite');
+      if(x===0)return d*Number.MIN_VALUE;
+      dv.setFloat64(0,x);let b=dv.getBigUint64(0);b+=(x>0)===(d>0)?1n:-1n;
+      dv.setBigUint64(0,b);const y=dv.getFloat64(0);if(!finite(y))throw Error('overflow');return y;
+    }
+    const I=x=>[x,x],O=(l,h)=>[adjacent(l,-1),adjacent(h,1)],
+      sub=(x,y)=>O(x[0]-y[1],x[1]-y[0]),add=(x,y)=>O(x[0]+y[0],x[1]+y[1]);
+    const mul=(x,y)=>{const a=[x[0]*y[0],x[0]*y[1],x[1]*y[0],x[1]*y[1]];return O(Math.min(...a),Math.max(...a));};
+    const union=(a,b)=>a?[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])]:b;
+    const dimensions=VehicleGeometry.size('tram');
+    if(!dimensions||![dimensions.l,dimensions.w].every(x=>finite(x)&&x>0))return out('body-domain');
+    // Pad both rectangle axes by .03, then allow any heading. This also covers
+    // bogie heading changes at the inset service tips without a heading forecast.
+    const radius=adjacent(Math.hypot(dimensions.l+.03,dimensions.w+.03)+1e-8,1);
+    function segment(i,lo,hi,dir){
+      const base=p.cum[i],seg=Math.max(1e-6,p.cum[i+1]-base);
+      const d=sub([lo,hi],I(base)),t=O(d[0]/seg,d[1]/seg);
+      const rail=p.tracks?.[i];
+      if(!rail){
+        const x=add(I(p.pts[i][0]),mul(sub(I(p.pts[i+1][0]),I(p.pts[i][0])),t));
+        const y=add(I(p.pts[i][1]),mul(sub(I(p.pts[i+1][1]),I(p.pts[i][1])),t));
+        return [x[0],y[0],x[1],y[1]];
+      }
+      const z=rail.forward?t:sub(I(1),t),side=rail.forward?dir:-dir;
+      // Exact physical segment guarantees samplePath t in [0,1] before
+      // outward rounding. Only clip arithmetic overshoot at true seams.
+      const exact=[(lo-base)/seg,(hi-base)/seg].map(x=>rail.forward?x:1-x);
+      if(exact.some(x=>x<0||x>1))throw Error('parameter-domain');
+      const b=RailGeometry.trackBounds(rail.run,Math.max(0,z[0]),Math.min(1,z[1]),side);
+      if(!b.complete)throw Error(b.reason||'rail-unknown');
+      return b.center;
+    }
+    const low=Math.min(tr.s,dst),high=Math.max(tr.s,dst),spans=[];
+    for(let i=0;i<p.cum.length-1;i++){
+      const lo=Math.max(low,p.cum[i]),hi=Math.min(high,p.cum[i+1]);if(hi<lo)continue;
+      const n=Math.max(1,Math.ceil((hi-lo)/Math.min(maxSectionLength,(p.cum[i+1]-p.cum[i])*.2)));
+      if(spans.length+n>maxSections)return out('section-limit');
+      for(let k=0;k<n;k++)spans.push([i,k===0?lo:lo+(hi-lo)*k/n,k===n-1?hi:lo+(hi-lo)*(k+1)/n]);
+    }
+    const rows=[],unknown=[];
+    for(const [i,lo,hi] of spans){
+      try{
+        let b=segment(i,lo,hi,tr.dir);
+        // pointAt blends opposite directional centres only within .1 of
+        // inset service tips. Convex union covers that taper; both branches
+        // at a cum seam are also included (zero-width adjacent sections).
+        if(start>0&&lo-start<.1||end<p.len&&end-hi<.1)b=union(b,segment(i,lo,hi,-tr.dir));
+        if(!b.every(finite))throw Error('nonfinite-centre');
+        const center=Object.freeze([adjacent(b[0]-1e-8,-1),adjacent(b[1]-1e-8,-1),
+          adjacent(b[2]+1e-8,1),adjacent(b[3]+1e-8,1)]);
+        const box=Object.freeze([adjacent(center[0]-radius,-1),adjacent(center[1]-radius,-1),
+          adjacent(center[2]+radius,1),adjacent(center[3]+radius,1)]);
+        rows.push(Object.freeze({segment:i,lo,hi,center,box}));
+      }catch(err){
+        unknown.push(Object.freeze({segment:i,lo,hi,reason:typeof err?.message==='string'&&err.message.length<=64?err.message:'geometry-unknown'}));
+      }
+    }
+    if(!spans.length)return out('path-domain');
+    return out(unknown.length?'geometry-unknown':'bounded',rows,unknown);
+  }
   // Nominal samples of the exact simulated directional path. No extrapolation
   // through platform dwell, cab reversal, or uncontrolled live observations.
   function previewTramMovement(tr,travel,{maxSamples=256}={}){
@@ -1604,7 +1704,7 @@ const Trams = (() => {
     fit,
     update,
     list:readPoses,publishPoses,
-    setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,dwellSeconds:DWELL,
+    setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,previewTramBodyBounds,dwellSeconds:DWELL,
     departureCounts(observations){
       const real=protectPassengers(observations.filter(v=>v.kind==='tram'));
       const rows=real.length?real:protectPassengers((live?.list||[]).filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID));
