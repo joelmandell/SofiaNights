@@ -800,7 +800,7 @@ const Trams = (() => {
 
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
-  function railTraffic(){
+  function railTraffic(observeTurnout=null){
     const loops=[[],[]];
     const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],markets=[],merges=[],returnMerges=[],vaz=[],botev=[],eastern=[],northEast=[],northCrossings=[],western=[],westEnds=[],eastEnds=[],southEnds=[],loopCurveEnds=[],lead=[];
     const served=representedTrams(visibleObservations());
@@ -1019,18 +1019,20 @@ const Trams = (() => {
     cells.limits=crossingLimits(requests,'vitosha');
     const bendLimits=crossingLimits(bends,'northBend');
     const ready=turnout.filter(q=>!bendLimits.has(q.tr));
+    const turnoutLimits=crossingLimits(ready,'turnout');
     const available=western.filter(q=>!leadLimits.has(q.tr));
     for(const limits of [leadLimits,bendLimits,southernLimits,crossingLimits(westEnds,'westEnd'),crossingLimits(eastEnds,'eastEnd'),crossingLimits(southEnds,'southEnd'),
       crossingLimits(loopCurveEnds,'loopCurveEnd'),crossingLimits(loops[0],'loop0'),crossingLimits(loops[1],'loop1'),
       crossingLimits(markets,'market'),crossingLimits(merges,'merge'),
       crossingLimits(returnMerges,'returnMerge'),crossingLimits(terminal,'terminal'),
-      crossingLimits(ready,'turnout'),crossingLimits(vaz,'vazrazhdane'),
+      turnoutLimits,crossingLimits(vaz,'vazrazhdane'),
       crossingLimits(botev,'botev'),crossingLimits(eastern,'eastern'),
       crossingLimits(northEast,'northEast'),crossingLimits(northCrossings,'northCrossing'),
       crossingLimits(available,'western')]){
       for(const [tr,limit] of limits)
         if(limit.room<(cells.limits.get(tr)?.room??Infinity))cells.limits.set(tr,limit);
     }
+    if(observeTurnout)observeTurnout(snapshotTurnoutRequests(turnout,ready,turnoutLimits,cells.limits));
     return cells;
   }
   // Keep the limiting tram separate from road priority (yieldingTo).
@@ -1165,6 +1167,62 @@ const Trams = (() => {
     return travel;
   }
 
+  // Nominal samples of the exact simulated directional path. No extrapolation
+  // through platform dwell, cab reversal, or uncontrolled live observations.
+  function previewTramMovement(tr,travel,{maxSamples=256}={}){
+    if(!Number.isInteger(maxSamples)||maxSamples<2||maxSamples>256)
+      throw new RangeError('Invalid tram movement sample bound');
+    const out=(reason,rows=[])=>Object.freeze({actorId:tr.id,sourceClock:clock,
+      sourceS:tr.s,sourceDir:tr.dir,requestedTravel:travel,stopReason:reason,
+      rows:Object.freeze(rows),sampledOnly:true,clearanceProven:false,admissionSupported:false});
+    if(!Number.isFinite(travel)||travel<0)return out('invalid-travel');
+    if(!fleet.includes(tr)||tr.parked||tr.source!=='sim'||!tr.path||![1,-1].includes(tr.dir)||
+       !Number.isFinite(tr.s)||!Number.isFinite(tr.speed)||tr.speed<=0||
+       !Number.isFinite(tr.dwell)||tr.dwell>0||tr.boarders||
+       serviceRepresented(tr))return out('unsupported-source');
+    const lo=tr.path.serviceStart??tr.path.startS??0,hi=tr.path.endS??tr.path.len;
+    if(!Number.isFinite(lo)||!Number.isFinite(hi)||tr.s<lo||tr.s>hi)
+      return out('unsupported-source');
+    const remaining=(turnback(tr)-tr.s)*tr.dir;
+    if(travel>remaining)return out('turnback-limit');
+    if(tr.path.stops.some(st=>{
+      const d=(st.s-tr.s)*tr.dir;
+      return d>0&&d<travel;
+    }))return out('platform-limit');
+    const count=Math.ceil(travel/.005);
+    if(count+1>maxSamples)return out('sample-limit');
+    const rows=[];
+    for(let i=0;i<=count;i++){
+      const d=count?travel*i/count:0,s=tr.s+tr.dir*d,p=pointAt(tr.path,s,tr.dir);
+      const ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
+      if(![p.x,p.y,ang].every(Number.isFinite))return out('invalid-pose');
+      rows.push(Object.freeze({travel:d,s,x:p.x,y:p.y,ang}));
+    }
+    return out('sampled',rows);
+  }
+  // Serialize only the exact old-snapshot turnout decisions already made by
+  // railTraffic. Do not recalculate arbitration or retain mutable tram/path
+  // references. An inside row is the existing room proxy, not rear clearance.
+  function snapshotTurnoutRequests(rows,ready,turnoutLimits,combinedLimits){
+    const out=(complete,requests=[])=>Object.freeze({sourceClock:clock,complete,
+      requests:Object.freeze(requests),rearClearProven:false,admissionSupported:false});
+    if(rows.length>32)return out(false);
+    const requests=[];
+    for(const q of rows.slice().sort((a,b)=>a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id))){
+      if(!Number.isFinite(q.room)||!Number.isFinite(q.arrival)||
+         !Number.isFinite(q.tr.s)||![1,-1].includes(q.tr.dir)||typeof q.arm!=='string')return out(false);
+      const eligible=ready.includes(q),limit=turnoutLimits.get(q.tr),combined=combinedLimits.get(q.tr);
+      const tr=q.tr,distance=Number.isFinite(tr.travelDistance)?tr.travelDistance:null;
+      const terminalRoom=tr.path.terminal?terminalDistance(tr):null;
+      requests.push(Object.freeze({actorId:tr.id,arm:q.arm,arrival:q.arrival,
+        room:q.room,positionClass:q.room< -1e-8?'inside':'pending',s:tr.s,dir:tr.dir,
+        measuredTravel:distance,terminalDistance:terminalRoom,eligible,
+        turnoutLimited:!!limit,turnoutLimitRoom:limit?.room??null,
+        turnoutOwner:limit?.owner??null,combinedLimitRoom:combined?.room??null,
+        combinedSection:combined?.section??null}));
+    }
+    return out(true,requests);
+  }
   function turnback(tr){
     return tr.dir>0?(tr.path.endS??tr.path.len):(tr.path.serviceStart??tr.path.startS??0);
   }
