@@ -435,6 +435,7 @@ const RailGeometry = (() => {
   // original endpoints before any branch, platform loop or reversal.
   const keyOf=p=>Math.round(p[0]*1000)+','+Math.round(p[1]*1000);
   let paired,tracks;
+  let variantOrigins=new WeakMap(),registeredRuns=new WeakSet();
   const turnoutLength=3,turnoutSteps=18;
   // Keep the full transition on long runs. Shorter parallel segments
   // need two smooth approaches and a common straight passing section.
@@ -1296,6 +1297,7 @@ const RailGeometry = (() => {
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
+    variantOrigins=new WeakMap();registeredRuns=new WeakSet();
     // Pirotska gets a shared fit below. Keep its long chords from
     // capturing shorter branches in the generic parallel-track pass.
     const candidates=sourceEdges().filter(e=>e.len>=6&&
@@ -1362,6 +1364,12 @@ const RailGeometry = (() => {
         if(error>=best)continue;
         best=error;
         variant={e,main,a:a/len,b:b/len,sign:Math.sign(dot)};
+        variantOrigins.set(variant,{edge:e,target:main,projection:Object.freeze({
+          start:Object.freeze(start.slice()),end:Object.freeze(end.slice()),
+          sourceA:Object.freeze(e.a.slice()),sourceB:Object.freeze(e.b.slice()),
+          sourceKey:Object.freeze([e.ka,e.kb]),targetKey:Object.freeze([f.ka,f.kb]),
+          a,b,len,dot,lateral:error,normalizedA:variant.a,normalizedB:variant.b,sign:variant.sign
+        })});
       }
       if(variant)paired.set(key,variant);
     }
@@ -1481,6 +1489,7 @@ const RailGeometry = (() => {
       }
     }
     tracks=build(raw,true);
+    for(const run of paired.values())registeredRuns.add(run);
     return tracks;
   }
   function trackPoint(run,t,side,straight=false){
@@ -1534,11 +1543,102 @@ const RailGeometry = (() => {
     const offset=((vx*nx+vy*ny)/(2*n)+side*mate.half-mate.bias*mate.sign*(mate.half-halfGap))/n;
     return [x+blend*offset*nx,y+blend*offset*ny];
   }
+  // Enclose the actual trackPoint centre over a bounded normalized interval.
+  // This is geometry only: no heading/body, arrival, occupancy or admission proof.
+  // The run must be one of the currently built registered source runs.
+  function trackBounds(run,lo,hi,side,straight=false){
+    const unknown=reason=>Object.freeze({complete:false,reason,revision:"rail-bounds-1",center:null,branches:Object.freeze([])});
+    if(!run||!registeredRuns.has(run)||!Number.isFinite(lo)||!Number.isFinite(hi)||lo<0||hi>1||hi<lo||hi-lo>.25||
+       ![1,-1].includes(side)||typeof straight!=="boolean")return unknown("invalid-input");
+    const dv=new DataView(new ArrayBuffer(8)),finite=Number.isFinite;
+    const adjacent=(x,d)=>{if(!finite(x))throw Error("nonfinite interval");if(x===0)return d*Number.MIN_VALUE;
+      dv.setFloat64(0,x);let b=dv.getBigUint64(0);b+=(x>0)===(d>0)?1n:-1n;dv.setBigUint64(0,b);let y=dv.getFloat64(0);if(!finite(y))throw Error("interval overflow");return y;};
+    const I=x=>{if(!finite(x))throw Error("bad scalar");return [x,x];},J=(l,h)=>{if(!finite(l)||!finite(h)||h<l)throw Error("bad interval");return [l,h];};
+    const O=(l,h)=>J(adjacent(l,-1),adjacent(h,1)),a=(x,y)=>O(x[0]+y[0],x[1]+y[1]),m=(x,y)=>{const p=[x[0]*y[0],x[0]*y[1],x[1]*y[0],x[1]*y[1]];return O(Math.min(...p),Math.max(...p));};
+    const v=(x,y)=>O(x[0]-y[1],x[1]-y[0]),div=(x,y)=>{if(y[0]<=0&&y[1]>=0)throw Error("zero divisor");const p=[x[0]/y[0],x[0]/y[1],x[1]/y[0],x[1]/y[1]];return O(Math.min(...p),Math.max(...p));};
+    const mi=(x,y)=>J(Math.min(x[0],y[0]),Math.min(x[1],y[1])),abs=x=>J(x[0]<=0&&x[1]>=0?0:Math.min(Math.abs(x[0]),Math.abs(x[1])),Math.max(Math.abs(x[0]),Math.abs(x[1])));
+    const h=(x,y)=>J(Math.min(x[0],y[0]),Math.max(x[1],y[1])),H=(x,y)=>x?[h(x[0],y[0]),h(x[1],y[1])]:y;
+    const one=I(1),smooth=t=>m(m(t,t),v(I(3),m(I(2),t))),lin=(p,q,t)=>a(I(p),m(v(I(q),I(p)),t));
+    const affine=(p,q,t)=>[0,1].map(i=>lin(p[i],q[i],t));
+    const branches=new Set();let visits=0;
+    const counted=k=>branches.add(k);
+    const railRun=(run,t,side,straight=false,depth=0,parent=null)=>{
+      if(!run||depth>8||++visits>64||![1,-1].includes(side))throw Error("recursion-bound");
+      const tol=64*Number.EPSILON*Math.max(1,Math.abs(t[0]),Math.abs(t[1]));
+      if(t[0]<-tol||t[1]>1+tol){
+        const p=parent&&variantProjection(parent);
+        if(!p||parent.main!==run||!straight||run.bend||run.approach||run.main||!run.mate||
+           t[0]<Math.min(p.normalizedA,p.normalizedB)-tol||t[1]>Math.max(p.normalizedA,p.normalizedB)+tol)
+          throw Error("parameter-domain");
+        counted("paired-main-extension");
+      }
+      const e=run.e;
+      if(run.bend){
+        counted("bend");const r=run.bend[side*(run.to-run.from)>0?1:0],{pts,cum}=r;
+        if(!Array.isArray(cum)||cum.length<2||cum.length>4096||pts.length!==cum.length||cum.some((x,i)=>!finite(x)||(i>0&&x<=cum[i-1])))throw Error("bend knots");
+        const s=m(a(I(run.from),m(v(I(run.to),I(run.from)),t)),I(cum.at(-1)));
+        const knotTol=64*Number.EPSILON*Math.max(1,Math.abs(cum[0]),Math.abs(cum.at(-1)));
+        if(s[0]<cum[0]-knotTol||s[1]>cum.at(-1)+knotTol)throw Error("bend-domain");
+        let b=null;for(let i=0;i<cum.length-1;i++){
+          const lo=i===0?s[0]:Math.max(s[0],cum[i]),hi=i===cum.length-2?s[1]:Math.min(s[1],cum[i+1]);if(hi<lo)continue;
+          const f=div(v(J(lo,hi),I(cum[i])),v(I(cum[i+1]),I(cum[i])));b=H(b,affine(pts[i],pts[i+1],f));
+        }
+        if(!b)throw Error("bend interval");return b;
+      }
+      const raw=affine(e.a,e.b,t);
+      if(run.approach){
+        counted("approach");const f=smooth(t),ep=(p,j,i)=>j?a(I(i===0?j.x:j.y),m(I(side),I(i===0?j.nx:j.ny))):I(p[i]);
+        return raw.map((q,i)=>a(a(q,m(v(ep(e.a,run.joins[0],i),I(e.a[i])),v(one,f))),m(v(ep(e.b,run.joins[1],i),I(e.b[i])),f)));
+      }
+      const frac=turnoutFraction(run);
+      if(!finite(frac)||frac<=0)throw Error("turnout fraction");
+      const taper=z=>mi(one,div(mi(z,v(one,z)),I(frac)));
+      function core(z,end){
+        const join=!straight&&run.joins?.[end],r=affine(e.a,e.b,z);
+        if(join&&(join.side==null||join.side===side)){
+          counted("join");const w=v(one,smooth(taper(z))),p=end?e.b:e.a,b=railRun(run,z,side,true,depth+1);
+          return b.map((q,i)=>a(q,m(w,v(a(a(v(r[i],q),I(i===0?join.x:join.y)),m(I(side),I(i===0?join.nx:join.ny))),I(p[i])))));
+        }
+        const blend=straight?one:smooth(taper(z));
+        if(run.main){
+          counted("main");const s=a(I(run.a),m(z,v(I(run.b),I(run.a)))),target=railRun(run.main,s,side*run.sign,true,depth+1,run);
+          return r.map((q,i)=>a(q,m(blend,v(target[i],q))));
+        }
+        counted("paired");const mate=run.mate,f=mate.edge,sign=e.dx*f.dx+e.dy*f.dy>0?1:-1,nx=e.nx+sign*f.nx,ny=e.ny+sign*f.ny,n=Math.hypot(nx,ny);
+        if(!finite(n)||n<=0)throw Error("paired normal");
+        const other=affine(mate.a,mate.b,z),D=a(m(v(other[0],r[0]),I(nx)),m(v(other[1],r[1]),I(ny))),den=I(2*n);
+        const middle=div(D,den),gap=div(abs(D),den),offset=div(v(a(middle,m(I(side),I(mate.half))),m(I(mate.bias*mate.sign),v(I(mate.half),gap))),I(n));
+        return r.map((q,i)=>a(q,m(m(blend,offset),I(i===0?nx:ny))));
+      }
+      if(t[0]<.5&&t[1]>=.5)return H(core(J(t[0],.5),0),core(J(.5,t[1]),1));
+      return core(t,t[0]<.5?0:1);
+    };
+
+    try{
+      const b=railRun(run,J(lo,hi),side,straight);
+      return Object.freeze({complete:true,reason:null,revision:"rail-bounds-1",
+        center:Object.freeze([b[0][0],b[1][0],b[0][1],b[1][1]]),branches:Object.freeze([...branches].sort())});
+    }catch(err){
+      // A malformed or unsupported geometry must never imply clearance.
+      return unknown(typeof err?.message==="string"&&err.message.length<=64?err.message:"unsupported-geometry");
+    }
+  }
   // Only the interior of a paired straight has a constant tangent.
   // Exclude fitted bends and branch joins that can steer either bogie.
   function straightMargin(run,t){
     if(run.bend||run.approach||run.main||!run.mate)return 0;
     return Math.max(0,Math.min(t,1-t)-turnoutFraction(run));
+  }
+  // The fitted target may later change shape. Keep the original route
+  // projection evidence separate from mutable current track geometry.
+  function variantProjection(run){
+    const record=variantOrigins.get(run);
+    if(!record||run.e!==record.edge||run.main!==record.target)return null;
+    const p=record.projection;
+    if(run.a!==p.normalizedA||run.b!==p.normalizedB||run.sign!==p.sign||
+       run.e.ka!==p.sourceKey[0]||run.e.kb!==p.sourceKey[1]||
+       run.main.e.ka!==p.targetKey[0]||run.main.e.kb!==p.targetKey[1])return null;
+    return p;
   }
   function runningSegment(a,b){
     runningTracks();
@@ -1610,7 +1710,7 @@ const RailGeometry = (() => {
     visit(root);
     return best;
   }
-  return {build,edges:runningTracks,runningSegment,trackPoint,straightMargin,nearest,crossings,HALF_BED,GAUGE,RAIL};
+  return {build,edges:runningTracks,runningSegment,trackPoint,straightMargin,variantProjection,trackBounds,nearest,crossings,HALF_BED,GAUGE,RAIL};
 })();
 
 /* Shared visual and collision dimensions: half-length, half-width, height. */
