@@ -56,24 +56,75 @@ const SofiaGltf = (() => {
     for(let i=0;i<nodes.length;i++)visit(i);
     return parent;
   }
+  // Deliberately narrow rigid subset emitted by the reviewed Smålänning
+  // translation exporter. Keep author-space geometry in metres.
+  function readRigidTranslation(doc,bin,prim,out){
+    const fail=()=>{throw Error('unsupported rigid translation GLB');};
+    const keys=(o,...names)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===names.length&&names.every(k=>Object.prototype.hasOwnProperty.call(o,k));
+    const one=a=>Array.isArray(a)&&a.length===1;
+    const vec=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(v=>Number.isFinite(v)&&Math.abs(v)<=1000000);
+    if(!keys(doc,'asset','scene','scenes','nodes','meshes','buffers','bufferViews','accessors','animations')||
+       !keys(doc.asset,'version','generator')||doc.scene!==0||!one(doc.scenes)||!keys(doc.scenes[0],'nodes')||
+       !one(doc.scenes[0].nodes)||doc.scenes[0].nodes[0]!==0||
+       !one(doc.nodes)||!keys(doc.nodes[0],'mesh','translation')||doc.nodes[0].mesh!==0||!vec(doc.nodes[0].translation,3)||
+       !one(doc.meshes)||!keys(doc.meshes[0],'primitives')||!keys(prim,'attributes','mode')||prim.mode!==4||
+       !keys(prim.attributes,'POSITION','NORMAL','COLOR_0')||prim.attributes.POSITION!==0||prim.attributes.NORMAL!==1||prim.attributes.COLOR_0!==2||
+       !one(doc.buffers)||!keys(doc.buffers[0],'byteLength')||doc.buffers[0].byteLength!==bin.byteLength||
+       !Array.isArray(doc.accessors)||doc.accessors.length!==5||!Array.isArray(doc.bufferViews)||doc.bufferViews.length!==5||
+       out.tris>3000||!out.nrm||!out.col||out.idx||out.skin||out.targets||out.joints||out.weights||out.em)fail();
+    const num=doc.accessors[3]?.count,part=out.count*12;
+    if(!Number.isSafeInteger(num)||num<2||num>8||bin.byteLength!==part*3+num*16)fail();
+    for(let i=0;i<5;i++){
+      const a=doc.accessors[i],v=doc.bufferViews[i],bounds=i===0||i===3;
+      if(!(bounds?keys(a,'bufferView','componentType','count','type','min','max'):keys(a,'bufferView','componentType','count','type'))||
+         !keys(v,'buffer','byteOffset','byteLength')||a.bufferView!==i||a.componentType!==5126||
+         a.count!==(i<3?out.count:num)||a.type!==(i===3?'SCALAR':'VEC3')||v.buffer!==0||
+         v.byteOffset!==(i<4?i*part:3*part+4*num)||v.byteLength!==(i<3?part:i===3?4*num:12*num))fail();
+    }
+    const a=doc.animations?.[0],s=a?.samplers?.[0],c=a?.channels?.[0];
+    if(!one(doc.animations)||!keys(a,'samplers','channels')||!one(a.samplers)||!one(a.channels)||
+       !keys(s,'input','output','interpolation')||s.input!==3||s.output!==4||s.interpolation!=='LINEAR'||
+       !keys(c,'sampler','target')||c.sampler!==0||!keys(c.target,'node','path')||c.target.node!==0||c.target.path!=='translation')fail();
+    const times=Array.from(read(doc,bin,3).data),values=Array.from(read(doc,bin,4).data);
+    if(times[0]!==0||times.some((v,i)=>!Number.isFinite(v)||v>200000||(i&&v<=times[i-1]))||
+       !vec(values,num*3)||!doc.nodes[0].translation.every((v,i)=>Math.fround(v)===values[i])||
+       !vec(doc.accessors[3].min,1)||!vec(doc.accessors[3].max,1)||doc.accessors[3].min[0]!==0||Math.fround(doc.accessors[3].max[0])!==times[num-1])fail();
+    const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<out.pos.data.length;i++){const v=out.pos.data[i];if(!Number.isFinite(v)||Math.abs(v)>1000000)fail();low[i%3]=Math.min(low[i%3],v);high[i%3]=Math.max(high[i%3],v);}
+    if(!vec(doc.accessors[0].min,3)||!vec(doc.accessors[0].max,3)||low.some((v,i)=>v!==Math.fround(doc.accessors[0].min[i])||high[i]!==Math.fround(doc.accessors[0].max[i]))||
+       !out.nrm.data.every(v=>Number.isFinite(v)&&Math.abs(v)<=1.00001)||!out.col.data.every(v=>Number.isFinite(v)&&v>=0&&v<=1))fail();
+    return Object.freeze({times:Object.freeze(times),translations:Object.freeze(values)});
+  }
   function parse(buffer) {
     if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 20) throw new Error('truncated glb');
     const dv = new DataView(buffer);
     if (dv.getUint32(0, true) !== 0x46546c67 || dv.getUint32(4,true)!==2) throw new Error('not glb 2.0');
     const total = dv.getUint32(8, true);
     if(total!==buffer.byteLength) throw new Error('glb length mismatch');
-    let pos = 12, doc = null, bin = null;
+    let pos = 12, doc = null, bin = null, chunkCount=0, jsonBytes=0, rigidMarker=false;
     while (pos < total) {
       if(pos+8>total) throw new Error('truncated chunk header');
       const len = dv.getUint32(pos, true), kind = dv.getUint32(pos + 4, true);
       if(len%4 || pos+8+len>total) throw new Error('invalid chunk length');
-      const body = buffer.slice(pos + 8, pos + 8 + len);
-      if (kind === 0x4e4f534a) {if(doc || pos!==12) throw new Error('invalid JSON chunk');doc=JSON.parse(new TextDecoder().decode(body));}
-      else if (kind === 0x004e4942) {if(!doc||bin) throw new Error('invalid BIN chunk');bin=body;}
+      chunkCount++;
+      if (kind === 0x4e4f534a) {
+        if(doc||pos!==12)throw new Error('invalid JSON chunk');
+        jsonBytes=len;
+        doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,pos+8,len)));
+        rigidMarker=doc.asset?.generator==='Smålänning fixed translation exporter';
+        if(rigidMarker&&jsonBytes>65536)throw Error('unsupported rigid translation GLB');
+      }else if(kind===0x004e4942){
+        if(!doc||bin)throw new Error('invalid BIN chunk');
+        // Check before allocating the private BIN copy.
+        if(rigidMarker&&(chunkCount!==2||len>3000*3*36+8*16||pos+8+len!==total))throw Error('unsupported rigid translation GLB');
+        bin=buffer.slice(pos+8,pos+8+len);
+      }else if(rigidMarker)throw Error('unsupported rigid translation GLB');
       pos += 8 + len;
       pos += (4 - (pos % 4)) % 4;   /* chunks are four-byte aligned */
     }
     if (!doc || !bin) throw new Error('glb without json or bin');
+    if(rigidMarker&&chunkCount!==2)throw Error('unsupported rigid translation GLB');
+    if(!rigidMarker&&doc.skins===undefined&&doc.animations!==undefined)throw Error('unsupported unskinned animation');
     if(doc.asset?.version!=='2.0'||doc.meshes?.length!==1||doc.meshes[0].primitives?.length!==1||doc.buffers?.length!==1||doc.buffers[0].uri||doc.buffers[0].byteLength>bin.byteLength) throw new Error('unsupported SofiaNights mesh layout');
     const prim = doc.meshes[0].primitives[0];
     if((prim.mode??4)!==4 || !prim.attributes) throw new Error('only triangle meshes are supported');
@@ -107,6 +158,7 @@ const SofiaGltf = (() => {
         if(Math.abs(sum-1)>1e-4)throw new Error('skin weights must sum to one');
       }
     }
+    if(rigidMarker)out.rigidTranslation=readRigidTranslation(doc,bin,prim,out);
     if(doc.skins){
       if(!Array.isArray(doc.skins)||doc.skins.length!==1||!Array.isArray(doc.nodes))throw new Error('unsupported skin layout');
       validateNodes(doc.nodes);
@@ -208,6 +260,7 @@ const SofiaGltf = (() => {
         }))
         .then(body=>{
           const model=parse(body);
+          if(model.rigidTranslation)throw Error('rigid translation requires explicit actor playback');
           return typeof SofiaVerifiedWheelRanges==='undefined'?model:SofiaVerifiedWheelRanges.attach(body,model,url);
         })
         .catch(e => {

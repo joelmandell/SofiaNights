@@ -772,7 +772,24 @@ const SofiaActorAssets=(()=>{
   }
   return v;
  }
+ function rigidActor(m){
+  if(!m?.rigidTranslation||m.skin||m.targets||m.wheelGroups)throw Error('expected rigid translation actor');
+  const vertices=frame(m); // No per-frame recentering or scale: metres.
+  return Object.freeze({vertices,triangles:m.tris,authoredSize:Object.freeze(m.size.slice()),translation:m.rigidTranslation});
+ }
+ function rigidTranslationAt(actor,seconds){
+  const clip=actor?.translation;
+  if(!clip||!Number.isFinite(seconds))throw Error('invalid rigid animation time');
+  const t=clip.times,v=clip.translations;
+  if(seconds<=t[0])return v.slice(0,3);
+  const last=t.length-1;
+  if(seconds>=t[last])return v.slice(last*3,last*3+3);
+  let i=1;while(t[i]<seconds)i++;
+  const w=(seconds-t[i-1])/(t[i]-t[i-1]),o=(i-1)*3;
+  return [0,1,2].map(k=>v[o+k]+(v[o+3+k]-v[o+k])*w);
+ }
  function pedestrian(m){
+  if(m.rigidTranslation)throw Error('pedestrian cannot use rigid translation');
   if(m.skin)return skinnedPedestrian(m);
   if(m.targets?.length!==12)throw Error('expected twelve walking poses');
   if(m.size[1]<.5||m.size[1]>3||m.size[0]>2||m.size[2]>2)throw Error('pedestrian must use metre dimensions');
@@ -786,7 +803,7 @@ const SofiaActorAssets=(()=>{
   return {idle:norm(frame(m)),frames:m.targets.map(t=>norm(frame(m,t))),triangles:m.tris};
  }
  function vehicle(m){
-  if(m.skin||m.targets?.length)throw Error('vehicle must be static');
+  if(m.skin||m.targets?.length||m.rigidTranslation)throw Error('vehicle must be static');
   const v=frame(m),s=[m.size[0]/2,m.size[1],m.size[2]/2];
   for(let i=0;i<v.length;i+=10){
    v[i]=(v[i]-m.centre[0])/s[0];v[i+1]=(v[i+1]-m.min[1])/s[1];v[i+2]=(v[i+2]-m.centre[1])/s[2];
@@ -959,5 +976,5 @@ const SofiaActorAssets=(()=>{
   }
   return registry.pedestrian(seed,season);
  }
- return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,cabinSeatGeometry,cabinSeatFit,cabinPassenger,deskPose,actionPose,appearance,clothingTemperature,registry,limits});
+ return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,rigidActor,rigidTranslationAt,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,cabinSeatGeometry,cabinSeatFit,cabinPassenger,deskPose,actionPose,appearance,clothingTemperature,registry,limits});
 })();
