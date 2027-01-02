@@ -5109,6 +5109,67 @@ const Drivers = (() => {
   }
   // Nominal route decisions at the current clock only: not motion, admission
   // or a promise to retain these choices after the simulation advances.
+  // On-demand observation of the actual chosen movement and a nominal suffix.
+  // This is not a reservation or movement proof. The caller must retain the
+  // actual actor reference; car IDs can be reused after a fleet reset.
+  // The nominal suffix is an observation at capture time only, never current
+  // authorization. isCurrentSelectedRouteIntent validates the selected source,
+  // not planner inputs such as mutable queue context or future route choices.
+  const routeIntentActors=new WeakMap();
+  function routeIntentSource(c){
+    const id=e=>e?.stableId??null;
+    return Object.freeze({edge:id(c.e),prev:id(c.prev),next:id(c.next),chosen:!!c.chosen,
+      kind:c.kind,s:c.s,distance:c.distance??0,speed:c.speed??0,progressSpeed:c.progressSpeed??0,
+      cruise:c.v,lane:c.lane,off:c.off,prevOff:c.prevOff,seed:c.seed,trip:c.trip,
+      admittedAt:c.admittedAt??null,driverProfile:c.driverProfile??null,
+      choice:c.choice,goal:c.goal?Object.freeze({x:c.goal.x,y:c.goal.y}):null,
+      routeEdges:c.routeEdges?Object.freeze(c.routeEdges.map(id)):null,
+      routeMisses:c.routeMisses,retryRouteAt:c.retryRouteAt,reviewAt:c.reviewAt,
+      roundExit:id(c.roundExit),reviewedExit:!!c.reviewedExit,turn:c.turn});
+  }
+  function routeIntentActorValid(c){
+    return !!c&&fleet.includes(c)&&!c.gone&&!c.parking&&!c.change&&!c.retiring&&!c.mapHold&&
+      !c.boarding&&!c.boarders&&['sedan','taxi'].includes(c.kind)&&!!c.e&&
+      edges?.includes(c.e)&&!c.e.closed&&!c.e.round&&[c.s,c.e.len,c.distance??0,c.speed??0,c.progressSpeed??0,c.v,c.off].every(Number.isFinite)&&
+      c.s>=0&&c.s<=c.e.len&&c.e.len>0&&(c.distance??0)>=0&&(c.speed??0)>=0&&(c.progressSpeed??0)>=0&&c.v>=0&&
+      Number.isInteger(c.lane)&&c.lane>=0&&(!c.goal||[c.goal.x,c.goal.y].every(Number.isFinite))&&
+      [c.seed,c.trip,c.choice,c.routeMisses,c.retryRouteAt,c.reviewAt,c.admittedAt,c.turn].every(x=>x==null||Number.isFinite(x))&&
+      (c.driverProfile==null||typeof c.driverProfile==='string')&&
+      (!c.next||edges.includes(c.next))&&(!c.roundExit||edges.includes(c.roundExit))&&
+      (!c.prev||edges.includes(c.prev)&&c.prev.b===c.e.a&&Number.isFinite(c.prevOff))&&
+      (!c.routeEdges||Array.isArray(c.routeEdges)&&c.routeEdges.length<=2048&&c.routeEdges.every(e=>edges.includes(e)));
+  }
+  function snapshotRouteIntent(c,bounds={}){
+    const revision='route-intent-1';
+    const common={revision,actorId:typeof c?.id==='string'?c.id:null,sourceClock:clock,sourceRoadRevision:worldRoadRevision,
+      sourceJunctionRevision:junctionRevision,nominalSuffixCurrent:false,clearanceProven:false,admissionSupported:false};
+    if(!routeIntentActorValid(c))return Object.freeze({...common,status:'unsupported-source',
+      authoritativeNext:null,source:null,nominal:null,ownedJunctions:null});
+    const nominal=previewRouteContinuation(c,bounds),source=routeIntentSource(c);
+    // The chosen edge is the sole authoritative intent. Even that edge may
+    // be rejected by the native admission guards. Future steps are nominal.
+    const selected=c.chosen&&c.next&&c.next.a===c.e.b&&!c.next.closed&&
+      edges.includes(c.next)&&c.e.b.out.includes(c.next)&&!c.next.round;
+    const status=!c.chosen?'unchosen':!c.next?'no-next':selected?'selected':'unresolved';
+    const value=Object.freeze({...common,status,authoritativeNext:selected?c.next.stableId:null,
+      source,nominal,ownedJunctions:snapshotOwnedJunctionProgress(c)});
+    routeIntentActors.set(value,{actor:c,world,edge:c.e,prev:c.prev,next:c.next,goal:c.goal,route:(c.routeEdges||[]).slice(),roundExit:c.roundExit});
+    return value;
+  }
+  function isCurrentSelectedRouteIntent(c,intent){
+    const token=intent&&routeIntentActors.get(intent);
+    if(!token||token.actor!==c||intent.status!=='selected'||token.world!==world||token.edge!==c.e||token.prev!==c.prev||token.next!==c.next||token.goal!==c.goal||token.roundExit!==c.roundExit||!routeIntentActorValid(c)||
+       token.route.length!==(c.routeEdges||[]).length||token.route.some((e,i)=>e!==c.routeEdges[i])||
+       intent.revision!=='route-intent-1'||intent.sourceClock!==clock||
+       intent.sourceRoadRevision!==worldRoadRevision||intent.sourceJunctionRevision!==junctionRevision)
+      return false;
+    const selected=c.chosen&&c.next&&edges.includes(c.next)&&c.next.a===c.e.b&&!c.next.closed&&!c.next.round&&c.e.b.out.includes(c.next);
+    if((selected?c.next.stableId:null)!==intent.authoritativeNext)return false;
+    const source=routeIntentSource(c);
+    return JSON.stringify(source)===JSON.stringify(intent.source)&&
+      JSON.stringify(snapshotOwnedJunctionProgress(c))===JSON.stringify(intent.ownedJunctions);
+  }
+
   function previewRouteContinuation(c,{maxEdges=6,maxDistance=8}={}){
     if(!Number.isInteger(maxEdges)||maxEdges<1||maxEdges>12||
        !Number.isFinite(maxDistance)||maxDistance<=0||maxDistance>12)
@@ -11454,7 +11515,7 @@ const Drivers = (() => {
     },
     get minGap() { return GAP; },
     canTurnCoach:path=>!!path?.returnPath&&!!coachTurn(path),
-    seamTurnBlocked:(kind,p)=>turningCoaches.size>0&&inCoachTurn(null,kind,p), measuredSpeed, place, placeBus,
+    seamTurnBlocked:(kind,p)=>turningCoaches.size>0&&inCoachTurn(null,kind,p), measuredSpeed, place, placeBus, snapshotRouteIntent, isCurrentSelectedRouteIntent,
     citizenSeatAvailable, busDoorPoint, busDoors, passengerPose, passengerStop,
     boardingIntentMatches, boardingAuthorized, boardingTimeout, carOpacity, busOpacity
   };
