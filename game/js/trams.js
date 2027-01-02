@@ -1038,7 +1038,7 @@ const Trams = (() => {
     }
     if(observeTurnout)observeTurnout(snapshotTurnoutRequests(turnout,ready,turnoutLimits,cells.limits));
     if(observeInterlock)observeInterlock([interlockSectionObservation('northBend',bends,bends,bendLimits),interlockSectionObservation('turnout',turnout,ready,turnoutLimits),interlockSectionObservation('botev',botev,botev,botevLimits)],served);
-    if(INTERLOCK_RAIL_CAP_ENABLED){
+    if(INTERLOCK_RAIL_CAP_ENABLED||INTERLOCK_PAIRED_RAIL_ENABLED){
       // These are the actual raw rows consumed by the native prepass.
       // Protect every requester, including ineligible or handoff rows,
       // not just the selected owner or a merged limiting-map owner.
@@ -1388,6 +1388,249 @@ const Trams = (() => {
   }
   function nativeRailOfferObservation(){return nativeRailOfferLast;}
 
+  // Dormant closed-roster rolling interlock; actual native request
+  // matrices and source-issued road geometry are the only issuers.
+  const INTERLOCK_PAIRED_RAIL_ENABLED=false;
+  let pairedRail=null,pairedSnapshots=null;
+function pairedDetectorIntervals(tr,lo,hi=lo){
+const p=tr.path,rows=[],eps=1e-8,d=tr.dir;
+const valid=(...v)=>v.every(Number.isFinite);
+const overlap=(a,b,l,h)=>Math.max(a,b)+eps>=l&&Math.min(a,b)-eps<=h;
+const affine=(origin,sign,l,h)=>!valid(origin,sign,l,h)||Math.abs(sign)!==1||l>h||overlap((lo-origin)*sign,(hi-origin)*sign,l,h);
+const corridor=(q)=>q&&(q.dir==null||q.dir===d)&&affine(q.origin,q.sign,q.low-(d===q.sign?.3:0),q.high+(d===q.sign?0:.3));
+for(const k of ['uasg','merge','returnMerge','market','northBend','westEnd','eastEnd','southEnd','loopCurveEnd','northEast','eastern','northCrossing','vazrazhdane','botev'])
+if(corridor(p[k]))rows.push(k);
+if(p.terminal){
+const out=d===p.terminal,end=turnoutEnd(tr),l=TURNOUT_WEST-(out?.3:0),h=end+(out?0:.3);
+if(!valid(l,h,p.len)||![-1,1].includes(p.terminal)||overlap(terminalDistance(tr,lo),terminalDistance(tr,hi),l,h))rows.push('terminal-square');
+if(Math.min(terminalDistance(tr,lo),terminalDistance(tr,hi))-eps<=TERMINAL_LIMIT+(out?0:.3))rows.push('terminal');
+}
+const q=p.square;
+if(q&&(!valid(q.low,q.high)||q.low>q.high||overlap(lo,hi,q.low-(d>0?.3:0),q.high+(d<0?.3:0))))rows.push('square');
+const w=p.western;
+if(w){
+if(affine(w.origin,w.sign,w.low-(d===w.sign?.3:0),w.high+(d===w.sign?0:.3)))rows.push('western');
+if(w.single&&(!valid(w.origin,w.sign,w.high)||Math.abs(w.sign)!==1||Math.min((lo-w.origin)*w.sign,(hi-w.origin)*w.sign)-eps<=w.high+(d===w.sign?0:.3)))rows.push('singleLead');
+}
+const x=p.loopCrossing;
+if(x){const curve=x.arm==='curve',forward=d===x.sign,l=curve?(forward?-.55:-3.1):(forward?-4.35:-1.85);if(corridor({...x,low:l,high:curve?1.65:.7}))rows.push('loop');}
+const z=p.block;if(z&&affine(z.origin,z.sign,z.low-(d===z.sign?.3:0),z.high+(d===z.sign?0:.3)))rows.push('block');
+return rows;
+}
+
+  function pairedBoxesDisjoint(a,b){return a.every(x=>b.every(y=>x[2]<y[0]||y[2]<x[0]||x[3]<y[1]||y[3]<x[1]));}
+  const INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED=false;
+  function pairedCompositeHeld(p){
+    return p.caps.every(k=>pairedRailSame(k)&&k.ack&&Math.abs(k.actor.s-k.target)<=1e-10&&
+      !p.raw.some(q=>q.tr===k.actor)&&!pairedDetectorIntervals(k.actor,k.actor.s).length);
+  }
+  function pairedCompositeScan(p,offer){
+    if(!offer?.proof.complete||!pairedCompositeHeld(p))return null;
+    const [a,b]=p.caps,dim=VehicleGeometry.size('tram'),radius=Math.hypot(dim.l+.03,dim.w+.03)+1e-8,
+      ha=railCapBounds(a.actor,0),hb=railCapBounds(b.actor,0);
+    if(!ha||!hb||!pairedBoxesDisjoint(offer.proof.rows,[...ha,...hb].map(q=>q.box)))return null;
+    const remaining=Math.min(16,(turnback(a.actor)-a.actor.s)*a.dir-(radius+.3)),rows=railCapBounds(a.actor,remaining),
+      exit=railCapEntryExit(a.actor)?.exit;
+    if(!rows||!Number.isFinite(exit))return null;
+    const target=pairedTarget(a.actor,rows,[offer.proof.receiver,...hb.map(q=>q.box)],a.actor.s,true);
+    return target&&(target.s-exit)*a.dir>radius?Object.freeze({target:target.s,exit,radius,rows:Object.freeze(target.rows.slice())}):null;
+  }
+  function pairedCompositeEpoch(offer){return pairedRail?.composite===offer?pairedRail.epoch:null;}
+  function pairedCompositePermission(offer,rendererRows){
+    const p=pairedRail;
+    return INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED&&p?.status==='composite-road'&&p.composite===offer&&
+      p.rawClock===clock&&p.epoch===lastInterlockFrame?.epoch&&Array.isArray(rendererRows)&&rendererRows.length===p.caps.length&&
+      p.caps.every(k=>pairedHeld(k,p)&&rendererRows.filter(q=>pairedSnapshotCurrent(q,k,p)).length===1);
+  }
+  function pairedRailSame(k){return fleet.includes(k.actor)&&k.generation===tramPathIdentity(k.actor)&&k.path===k.actor.path&&k.dir===k.actor.dir;}
+  function pairedPlanRail(tr,target,rows,minClear){
+    return {actor:tr,generation:tramPathIdentity(tr),path:tr.path,dir:tr.dir,target,rows,
+      minClear,ack:null,latest:null,attempt:null,applied:false};
+  }
+  function pairedTarget(tr,rows,obstacles,minimum,allowDetectors){
+    const order=rows.slice().sort((a,b)=>tr.dir>0?a.lo-b.lo||a.hi-b.hi:b.hi-a.hi||b.lo-a.lo);
+    let target=null,used=[];
+    for(const r of order){
+      if(!pairedBoxesDisjoint([r.box],obstacles))break;
+      const s=tr.dir>0?r.hi:r.lo;
+      if(!allowDetectors&&pairedDetectorIntervals(tr,r.lo,r.hi).length)break;
+      used.push(r);
+      if((s-minimum)*tr.dir>1e-8&&!pairedDetectorIntervals(tr,s).length&&
+         !tr.path.stops.some(q=>Math.abs(q.s-s)<=1e-8))target={s,rows:used.slice(),box:r.box};
+    }
+    return target;
+  }
+  function pairedPrepare(cells,R,observations,dt){
+    const frame=lastInterlockFrame;
+    if(!INTERLOCK_PAIRED_RAIL_ENABLED)return;
+    if(!Number.isFinite(dt)||dt<=0||dt>.05||!frame||frame.rail.railClock!==clock||!frame.rail.observationComplete){
+      if(pairedRail&&pairedRail.status!=='refused')throw Error('controlled paired unsupported frame');
+      return;
+    }
+    const valid=Array.isArray(observations)&&!observations.length&&fleet.length===2&&
+      fleet.every(t=>railCapIdentity(t)&&!cells?.interlockRepresented?.(t))&&
+      frame.road?.observationComplete&&frame.road.counts.cars===1&&frame.road.counts.buses===0&&
+      frame.road.counts.peds===0&&frame.road.counts.liveRows===0&&
+      Array.isArray(cells?.interlockRawRequests)&&cells.interlockRawRequests.length<=1024&&
+      cells.interlockRawRequests.every(q=>fleet.includes(q.tr)&&Number.isFinite(q.room)&&Number.isFinite(q.arrival)&&typeof q.arm==='string')&&
+      !!cells.interlockTurnout;
+    if(!valid){if(pairedRail&&pairedRail.status!=='refused'){pairedRail.status='fault';throw Error('controlled paired roster lost');}return;}
+    const all=cells.interlockRawRequests,co=cells.interlockTurnout;
+    if(!pairedRail){
+      const owners=railCapSectionCohort(co.rows,co.ready,co.limits);
+      if(!owners||owners.length!==1)return;
+      const old=owners[0],incoming=fleet.find(t=>t!==old);
+      if(!co.rows.some(q=>q.tr===old&&q.room< -1e-8)||all.some(q=>q.tr===incoming))return;
+      const offer=Drivers.pairedRoadOffer(R,frame.epoch,observations);
+      if(!offer)return;
+      const fail=reason=>{if(!Drivers.pairedRoadRefused(offer))throw Error('controlled paired refusal cleanup');pairedRail={offer,status:'refused',reason,caps:[]};};
+      const route=railCapEntryExit(incoming),ownerRoute=railCapEntryExit(old),dim=VehicleGeometry.size('tram'),
+        radius=Math.hypot(dim.l+.03,dim.w+.03)+1e-8;
+      if(!route||!ownerRoute)return fail('native-section');
+      const oldExit=ownerRoute.exit+old.dir*radius,oldRem=(turnback(old)-old.s)*old.dir,
+        oldDrain=(oldExit-old.s)*old.dir,firstLimit=route.entry-incoming.dir*(.3+2*radius);
+      const oldRows=railCapBounds(old,oldRem),drain=railCapBounds(old,oldDrain),first=railCapBounds(incoming,(firstLimit-incoming.s)*incoming.dir);
+      if(!oldRows||!drain||!first)return fail('initial-bounds');
+      const road=offer.proof.rows.map(r=>r.box).concat(offer.proof.moves.flatMap(m=>m.boxes));
+      const a=pairedTarget(incoming,first,road.concat(drain.map(r=>r.box)),incoming.s,false);
+      if(!a)return fail('incoming-stage');
+      if(!pairedBoxesDisjoint(drain.map(r=>r.box),[offer.stageBox]))return fail('old-owner-stage');
+      // Old owner remains native until measured exit, then target only a
+      // request-free stop before reversal. Its post-exit path must not
+      // intersect first road corridor or incoming held stage.
+      const oldAfter=oldRows.filter(r=>old.dir>0?r.hi>=oldExit:r.lo<=oldExit),
+        limit=turnback(old)-old.dir*(radius+.3),after=oldAfter.filter(r=>old.dir>0?r.hi<=limit:r.lo>=limit);
+      const b=pairedTarget(old,after,road.concat([a.box]),oldExit,true);
+      if(!b)return fail('old-prearm-stage');
+      if(!pairedBoxesDisjoint(a.rows.map(r=>r.box),oldRows.filter(r=>old.dir>0?r.lo<=b.s:r.hi>=b.s).map(r=>r.box)))return fail('rail-approach-pair');
+      pairedRail={offer,status:'draining',reason:null,caps:[pairedPlanRail(incoming,a.s,a.rows,incoming.s),pairedPlanRail(old,b.s,b.rows,oldExit)],
+        oldExit,firstTarget:a.s,secondTarget:null,permit:null,oldDrained:false,firstReceiver:null};
+    }
+    const p=pairedRail;
+    if(p.status==='refused')return;
+    if(p.status==='fault')throw Error('controlled paired rail fault');
+    if(!p.caps.every(pairedRailSame)){p.status='fault';throw Error('controlled paired rail generation drift');}
+    const [a,b]=p.caps,old=b.actor,dim=VehicleGeometry.size('tram'),radius=Math.hypot(dim.l+.03,dim.w+.03)+1e-8;
+    p.raw=all;p.epoch=frame.epoch;p.dt=dt;p.rawClock=clock;
+    if(!all.some(q=>q.tr===old)&&(old.s-p.oldExit)*old.dir>=0)p.oldDrained=true;
+    for(const k of p.caps){
+      k.attempt=null;k.heldEpoch=null;
+      // Do not cap an actual native owner/request. Its target is outside
+      // the complete affine detector domain, and must be far enough that
+      // the current step cannot reach it while still owning a section.
+      const remaining=(k.target-k.actor.s)*k.dir;
+      if(remaining<0){p.status='fault';throw Error('controlled paired rail overshoot');}
+      if(all.some(q=>q.tr===k.actor)&&remaining<=k.actor.speed*dt+1e-8){p.status='fault';throw Error('controlled paired cap inside native request');}
+    }
+    // Permission is issued only after this epoch's actual advances and ACKs.
+    p.permit=null;
+    const roadState=Drivers.pairedRoadState();
+    if(['road','rail-next','paired-restaged'].includes(p.status)&&(!roadState||roadState.status==='fault'||roadState.offer!==p.offer||
+       (p.status!=='road'&&(!roadState.receiverOnly||!roadState.valid||roadState.ownerCount!==0||roadState.receiverAck!==p.firstReceiver)))){
+      p.status='fault';throw Error('controlled paired road state lost');
+    }
+    if(p.status==='composite-road'){
+      if(!roadState||roadState.offer!==p.offer||!roadState.valid||!['receiver','composite'].includes(roadState.status)||
+         (roadState.composite&&roadState.composite!==p.composite)){p.status='fault';throw Error('controlled paired composite road lost');}
+      if(roadState.receiverAck?.composite){
+        const scan=pairedCompositeScan(p,p.composite);
+        const moves=p.composite.proof.moves,ids=moves.map(m=>m.node),required=moves.filter(m=>m.required).map(m=>m.node),
+          transitions=roadState.compositeTransitions,route=p.composite.proof.route;
+        if(!scan||scan.target!==p.compositeScan.target||scan.exit!==p.compositeScan.exit||scan.radius!==p.compositeScan.radius||
+           roadState.receiverAck.box!==p.composite.proof.receiver||roadState.ownerCount!==0||
+           !required.every(id=>roadState.compositeClaims.includes(id))||!roadState.compositeClaims.every(id=>ids.includes(id))||
+           roadState.compositeClaimProof.length!==roadState.compositeClaims.length||roadState.compositeClaimProof.some(q=>!roadState.compositeClaims.includes(q.id)||!Number.isFinite(q.clearAt)||!Number.isFinite(q.releasedAt)||q.releasedAt<q.clearAt-1e-8)||
+           !roadState.compositeSelectedSecond||transitions.length!==2||
+           transitions.some((q,i)=>q.from!==route[i].stableId||q.to!==route[i+1].stableId||!Number.isFinite(q.distance))||
+           !(transitions[1].distance>transitions[0].distance)){
+          p.status='fault';throw Error('controlled paired composite receiver proof lost');
+        }
+        a.target=scan.target;a.rows=scan.rows;a.ack=null;a.latest=null;a.applied=false;a.heldEpoch=null;
+        p.secondTarget=scan.target;p.firstReceiver=roadState.receiverAck;p.status='rail-next';
+      }
+      return;
+    }
+    if(p.status==='road'&&roadState?.receiverAck){
+      if(roadState.offer!==p.offer||!roadState.receiverOnly||!roadState.valid||roadState.ownerCount!==0||roadState.speed>.02||roadState.progressSpeed>.02){p.status='fault';throw Error('controlled paired receiver state lost');}
+      const remaining=Math.min(16,(turnback(a.actor)-a.actor.s)*a.dir-(radius+.3));
+      const rows=railCapBounds(a.actor,remaining),held=railCapBounds(b.actor,0);
+      if(!rows||!held)return;
+      const target=pairedTarget(a.actor,rows,[roadState.receiverAck.box,...held.map(r=>r.box)],a.actor.s,true);
+      if(!target){p.reason='second-stage-unavailable';return;}
+      // At the new target the complete native section must be vacated,
+      // not merely past a sampled collision. Require measured rear.
+      const exit=railCapEntryExit(a.actor)?.exit;
+      if(!Number.isFinite(exit)||(target.s-exit)*a.dir<=radius){
+        p.reason='second-stage-owner-exit';
+        if(INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED&&pairedCompositeHeld(p)){
+          const offer=Drivers.pairedCompositeOffer(),scan=offer&&pairedCompositeScan(p,offer);
+          if(scan){p.composite=offer;p.compositeScan=scan;p.status='composite-road';p.reason=null;}
+        }
+        return;
+      }
+      a.target=target.s;a.rows=target.rows;a.ack=null;a.latest=null;a.applied=false;a.heldEpoch=null;
+      p.secondTarget=target.s;p.firstReceiver=roadState.receiverAck;p.status='rail-next';
+    }
+    // Restage is acknowledged after actual native movement, not this prepass.
+  }
+  function pairedRailLimit(tr,travel){
+    const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
+    if(!k||p.status==='refused')return travel;
+    if(!pairedRailSame(k)||!Array.isArray(p.raw))throw Error('controlled paired rail cap identity lost');
+    const remaining=(k.target-tr.s)*tr.dir;
+    if(remaining<0){p.status='fault';throw Error('controlled paired negative cap remainder');}
+    if(p.raw.some(q=>q.tr===tr)||pairedDetectorIntervals(tr,tr.s).length){
+      if(remaining<=travel+1e-8)throw Error('controlled paired cap intersects native detector');
+      return travel; // Never cap an existing native requester.
+    }
+    if((tr.s-k.minClear)*tr.dir<0||remaining>travel)return travel;
+    const issued=Math.min(travel,Math.max(0,remaining));
+    if(issued<travel-1e-8)k.attempt={s:tr.s,offered:travel,issued,clock,epoch:p.epoch};
+    return issued;
+  }
+  function pairedRailAck(tr,s,dir){
+    const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
+    if(!k)return;
+    if(!pairedRailSame(k)||dir!==tr.dir||(tr.s-k.target)*dir>1e-8){p.status='fault';throw Error('controlled paired rail ACK drift');}
+    if(k.attempt&&k.attempt.clock===clock&&Math.abs(tr.s-k.target)<=1e-10&&
+       Math.abs((tr.s-k.attempt.s)*dir-k.attempt.issued)<=1e-10){
+      k.latest=Object.freeze({...k.attempt,actual:(tr.s-k.attempt.s)*dir,afterS:tr.s,generation:k.generation});
+      if(!k.ack)k.ack=k.latest;k.applied=true;k.heldEpoch=p.epoch;
+      if(p.status==='rail-next'&&p.caps.every(q=>pairedHeld(q,p)))p.status='paired-restaged';
+    }
+  }
+  function pairedHeld(k,p){
+    return pairedRailSame(k)&&k.ack&&k.heldEpoch===p.epoch&&k.latest?.clock===clock&&
+      Math.abs(k.actor.s-k.target)<=1e-10&&!p.raw.some(q=>q.tr===k.actor)&&
+      !pairedDetectorIntervals(k.actor,k.actor.s).length;
+  }
+  function pairedSnapshotCurrent(snapshot,k,p){
+    const stamp=pairedSnapshots?.get(snapshot),tr=k.actor,pose=pointAt(tr.path,tr.s,tr.dir);
+    return stamp?.actor===tr&&stamp.path===tr.path&&stamp.generation===k.generation&&stamp.dir===tr.dir&&
+      stamp.s===tr.s&&stamp.clock===clock&&stamp.epoch===p.epoch&&snapshot.source==='sim'&&snapshot.id===tr.id&&
+      snapshot.x===pose.x&&snapshot.y===pose.y&&snapshot.ang===Math.atan2(pose.dy*tr.dir,pose.dx*tr.dir);
+  }
+  function pairedRoadPermission(offer,rendererRows){
+    const p=pairedRail;
+    if(!INTERLOCK_PAIRED_RAIL_ENABLED||!p||p.offer!==offer||!['draining','road'].includes(p.status)||
+       !p.oldDrained||p.rawClock!==clock||p.epoch!==lastInterlockFrame?.epoch||
+       !Array.isArray(rendererRows)||rendererRows.length!==p.caps.length||
+       !p.caps.every(k=>pairedHeld(k,p)&&rendererRows.filter(q=>pairedSnapshotCurrent(q,k,p)).length===1))return null;
+    p.status='road';p.permit=Object.freeze({epoch:p.epoch,roadGeneration:p.offer.generation});
+    return p.permit;
+  }
+  function pairedForecastReach(snapshot,tr,reach){
+    const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
+    if(!k||!pairedHeld(k,p)||!pairedSnapshotCurrent(snapshot,k,p))return reach;
+    return Math.min(reach,Math.max(0,(k.target-tr.s)*tr.dir));
+  }
+  function pairedRailObservation(){
+    const p=pairedRail;return p?Object.freeze({status:p.status,reason:p.reason,firstTarget:p.firstTarget??null,
+      secondTarget:p.secondTarget??null,oldDrained:!!p.oldDrained,firstReceiver:p.firstReceiver??null,
+      epoch:p.epoch??null,oldExit:p.oldExit??null,
+      caps:Object.freeze(p.caps.map(k=>Object.freeze({generation:k.generation,target:k.target,s:k.actor.s,ack:k.ack,latest:k.latest,heldEpoch:k.heldEpoch??null})))}):null;
+  }
+
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
@@ -1443,6 +1686,7 @@ const Trams = (() => {
     }
     if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferAmount(tr,travel);
     if(INTERLOCK_RAIL_CAP_ENABLED)travel=railCapLimit(tr,travel);
+    if(INTERLOCK_PAIRED_RAIL_ENABLED)travel=pairedRailLimit(tr,travel);
     // Stops are sorted along the path. Visit the first crossed platform
     // in travel order, including a terminal before the direction changes.
     const stops=tr.path.stops;
@@ -1682,6 +1926,7 @@ const Trams = (() => {
       lastInterlockFrame=Object.freeze({epoch,road,rail,priorRoadPose:true,railPreAdvance:true,admissionSupported:false});
     }
     if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferLifecycle();
+    if(INTERLOCK_PAIRED_RAIL_ENABLED)pairedPrepare(cells,renderer,typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null,dt);
     if(INTERLOCK_RAIL_CAP_ENABLED)railCapPrepare(cells,typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null,dt,INTERLOCK_FRAME_CAPTURE_ENABLED?lastInterlockFrame:null);
     for(const tr of fleet){
       if(tr.parked)continue;
@@ -1690,6 +1935,7 @@ const Trams = (() => {
       advance(tr,dt,cells,before);
       if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferFinish(tr);
       if(INTERLOCK_RAIL_CAP_ENABLED)railCapObserve(tr,s,dir);
+      if(INTERLOCK_PAIRED_RAIL_ENABLED)pairedRailAck(tr,s,dir);
       // Count consecutive standstill only. A partial advance can apply
       // the brake without stopping, and platform dwell is scheduled.
       if(dt>0)tr.blockedSeconds=tr.clearanceBlocked&&tr.s===s?(tr.blockedSeconds||0)+dt:0;
@@ -1760,6 +2006,9 @@ const Trams = (() => {
         railSection:tr.clearanceReason==='rail-junction'?tr.railSection:null,
         junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom
       };
+      if(INTERLOCK_PAIRED_RAIL_ENABLED){
+        (pairedSnapshots??=new WeakMap()).set(snapshot,{actor:tr,path:tr.path,generation:tramPathIdentity(tr),dir:tr.dir,s:tr.s,clock,epoch:lastInterlockFrame?.epoch});
+      }
       if(includeSimPath)simulatedSnapshotPath.set(snapshot,{tr,path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
     }
     return out;
@@ -2007,6 +2256,7 @@ const Trams = (() => {
         reach=Math.min(reach,Math.max(d,tr.speed*available));
         if(reach<=d)break;
       }
+      if(INTERLOCK_PAIRED_RAIL_ENABLED)reach=pairedForecastReach(snapshot,tr,reach);
       const poses=[],n=Math.ceil(reach/.08);
       for(let i=1;i<=n;i++){
         const p=pointAt(tr.path,tr.s+tr.dir*reach*i/n,tr.dir);
@@ -2015,6 +2265,7 @@ const Trams = (() => {
       return poses;
     },
     routeOf,
+    pairedRoadPermission, pairedCompositePermission, pairedCompositeEpoch,
     nextAt,
     onStop(fn) {
       const listener={fn,active:true};listeners.push(listener);

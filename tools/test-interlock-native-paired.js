@@ -1,0 +1,126 @@
+'use strict';
+const assert=require('node:assert/strict'),fixture=require('./traffic-fixture-harness');
+const anchor='    build, update, seed, phase,',railAnchor='    __fleet:()=>fleet, __pointAt:pointAt, routes,';
+function once(s,a,b){assert.equal(s.split(a).length,2,a);return s.replace(a,b);}
+function run(body){
+ let code=fixture.code;
+ for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED'])
+ code=once(code,'const '+flag+'=false;','const '+flag+'=true;');
+ code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
+ code=once(code,railAnchor,railAnchor+' __paired:pairedRailObservation,__entryExit:railCapEntryExit,__pathGeneration:tramPathIdentity,__requestAt:pairedDetectorIntervals,');
+ return new Function('assert',fixture.prefix+code+'\n'+body)(assert);
+}
+const setup=`
+const game=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g:game,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
+game.vt=0;Drivers.update(.001,R);Drivers.__pauseAdmission();
+const api=Drivers.__roundTest(),find=id=>api.edges.find(e=>e.stableId==='osm:'+id+':segment:0:forward');
+const upPrev=find('936872662'),up=find('749217714'),route='936872668 442347182 630209977 904431778 287247457 630209981 1054414078 22878513'.split(' ').map(find);
+assert(upPrev&&up&&route.every(Boolean));for(let i=1;i<route.length;i++)assert.equal(route[i-1].b,route[i].a);
+const cars=Drivers.fleet,buses=Drivers.buses;assert(cars.length&&Array.isArray(buses));
+const [c]=cars;cars.splice(1);buses.splice(0);assert.equal(Drivers.__activePedestrianClaims(),0);
+const goal=route.at(-1).b,stageS=2.072213749463703;
+function placeInitial(a,e,prev,next,s,v,remaining){
+const lane=api.laneOffset(e,0,'taxi'),prevLane=api.laneOffset(prev,0,'taxi');
+Object.assign(a,{kind:'taxi',e,prev,next,s,v,chosen:true,routeEdges:remaining.slice(),goal,nextParkingAt:Infinity,
+lane:lane.idx,off:lane.off,prevOff:prevLane.off,distance:0,speed:v,progressSpeed:v,stuck:0,parking:null,change:null,
+retiring:false,mapHold:false,junctions:new Set(),turn:0,roundExit:null,reviewedExit:false,admittedAt:null});
+}
+function assertBodies(){const p=Drivers.place(c);assert(Drivers.__roadClear(c.kind,p.x,p.y,p.ang));}
+`;
+const actual=run(setup+`
+SofiaLive.simulationRows=[];
+const rails=Trams.__fleet(),incoming=rails.find(t=>t.route.id==='TM30'&&t.route.paths.indexOf(t.path)===1),
+old=rails.find(t=>t.route.id==='TM25'&&t.route.paths.indexOf(t.path)===0);
+assert(incoming&&old&&old.path.terminal);
+rails.splice(0);
+placeInitial(c,up,upPrev,route[0],1.5,.59,route);
+Drivers.__indexVehicles();
+let token=null,request=null,drain=null,staged=null,held=0;
+for(let tick=0;tick<2000;tick++){
+game.vt+=.05;Drivers.update(.05,R);assert.equal(cars.length,1);assert.equal(buses.length,0);assertBodies();
+if(!token&&c.e===route[0]&&c.chosen&&c.next===route[1]){
+const own=Drivers.__stageOwner(c);assert(own?.count>0);token=Drivers.__stageRequest(c,R);assert(token);
+request={tick,s:c.s,distance:c.distance,remaining:own.remaining};
+}
+if(!token)continue;
+assert.equal(Drivers.__stageCurrent(c,R),token);
+const own=Drivers.__stageOwner(c);
+if(!own.count&&!drain)drain={tick,s:c.s,distance:c.distance};
+if(Math.abs(c.s-stageS)<1e-8&&c.speed<=.02&&c.progressSpeed<=.02){
+assert.equal(own.count,0);if(!staged)staged={tick,s:c.s,distance:c.distance};
+if(++held===20)break;
+}
+}
+assert(request&&drain&&staged&&held===20&&drain.distance-request.distance>=request.remaining-1e-8);
+
+const proof=Drivers.__roadCorridor(c);assert(proof.complete);
+const m=proof.moves[0],shape=m.movement,valid={...shape,bounds:Drivers.__movementBounds({...shape,bounds:null})};
+assert(Drivers.__pairedMoveMatch(m,valid),'exact native derived bounds');
+assert(!Drivers.__pairedMoveMatch(m,{...valid,bounds:{...valid.bounds,x0:valid.bounds.x0+.01}}),'altered bounds');
+assert(!Drivers.__pairedMoveMatch(m,{...valid,bounds:{...valid.bounds,extra:0}}),'extra bounds field');
+assert(!Drivers.__pairedMoveMatch(m,{...valid,bounds:null}),'malformed bounds');
+assert(!Drivers.__pairedMoveMatch(m,{...valid,simOnlySweep:!valid.simOnlySweep}),'changed native sweep semantics');
+assert(!Drivers.__pairedMoveMatch(m,{...valid,turnExit:!valid.turnExit}),'changed exit semantics');
+assert(!Drivers.__pairedMoveMatch(m,{...valid,extra:0}),'unknown movement field');
+console.log('NATIVE PAIRED exact cache match and 6 negative shape checks');
+
+const body=VehicleGeometry.size('tram'),radius=Math.hypot(body.l+.03,body.w+.03)+1e-8;
+const init=(t,s,dir)=>Object.assign(t,{s,dir,parked:false,finishing:false,dwell:0,at:null,boarders:null,travelDistance:0,retryAt:0,sweepFrom:null});
+old.dir=old.path.terminal;init(old,old.dir>0?4.3689:old.path.len-4.3689,old.dir);
+incoming.dir=1;const ie=Trams.__entryExit(incoming);assert(ie);
+const source=ie.entry-(.3+2*radius)-8;
+assert(!Trams.__requestAt(incoming,source).length);init(incoming,source,1);rails.push(incoming,old);
+const pose=t=>{const p=Trams.__pointAt(t.path,t.s,t.dir);return {x:p.x,y:p.y,ang:Math.atan2(p.dy*t.dir,p.dx*t.dir)};};
+const initial=[incoming.s,old.s],events=[];let last=null,entered=false,firstReceiver=null,railRestage=null,reason=null,retarget=null,secondReceiver=null,compositeEntry=null;
+for(let n=0;n<2400;n++){
+ game.vt+=.05;Trams.update(.05,R);R.networkTrams=Trams.list();
+ Drivers.update(.05,R);
+ assert.equal(cars.length,1);assert.equal(buses.length,0);assert.equal(rails.length,2);
+ const p=Drivers.place(c);assert(Drivers.__roadClear(c.kind,p.x,p.y,p.ang));
+ for(const t of rails)assert(!VehicleGeometry.vehicleFootprintsOverlap('taxi',p,'tram',pose(t),.06),'actual padded road/rail contact');
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(incoming),'tram',pose(old),.03),'actual padded rail contact');
+ const q=Trams.__paired(),road=Drivers.pairedRoadState();
+ if(q&&q.status!==last){events.push({n,status:q.status,reason:q.reason,road:road?.status,edge:c.e.stableId,s:c.s,distance:c.distance,rail:[incoming.s,old.s]});last=q.status;}
+ if(q?.status==='refused'||q?.status==='fault'||road?.status==='fault'){reason=q?.reason??'native-fault';break;}
+ if(road?.status==='road'){
+  assert(q.caps.every(k=>k.ack)&&q.oldDrained);
+  if(c.distance>staged.distance+1e-8)entered=true;
+ }
+ if(road?.receiverAck&&!firstReceiver){
+  firstReceiver={n,distance:road.receiverAck.distance,s:road.receiverAck.s,edge:road.receiverAck.edge,pose:road.receiverAck.pose,next:road.receiverAck.next,rail:incoming.s,claims:road.ownerCount};
+  assert(road.ownerCount===0&&entered&&road.receiverOnly&&road.valid&&Drivers.__pairedReceiverCurrent(c));
+  assert(!Drivers.__pairedReceiverCurrent({...c}),'detached actor');
+  const goal=c.goal,s=c.s;
+  try{c.goal={...goal};assert(!Drivers.__pairedReceiverCurrent(c),'stale goal');}finally{c.goal=goal;}
+  try{c.s=s+.0001;assert(!Drivers.__pairedReceiverCurrent(c),'stale pose');}finally{c.s=s;}
+  assert(Drivers.__pairedReceiverCurrent(c),'original identity restored');
+  assert(!Drivers.__pairedClaimFits(c,'61200,425000',0,proof.moves[0].movement),'stationary lease cannot claim');
+ }
+ if(firstReceiver&&road?.receiverOnly&&road.next!==firstReceiver.next&&!retarget){
+  assert(road.valid&&road.ownerCount===0&&road.distance===firstReceiver.distance&&road.s===firstReceiver.s);
+  retarget={n,next:road.next,routeKnown:road.routeKnown,s:road.s,distance:road.distance};
+ }
+ if(road?.status==='composite'&&!compositeEntry){compositeEntry={n,edge:road.edge,s:road.s,distance:road.distance};assert(retarget&&road.composite);
+  assert(!Drivers.__pairedClaimFits({...c},'65900,356600',0,proof.moves[0].movement),'foreign composite claim');
+  assert(!Drivers.__pairedClaimFits(c,'unregistered-node',0,proof.moves[0].movement),'unknown composite claim');
+ }
+ if(road?.receiverAck?.composite&&!secondReceiver){secondReceiver={n,edge:road.edge,s:road.s,distance:road.distance,claims:road.compositeClaims,claimProof:road.compositeClaimProof,transitions:road.compositeTransitions,selectedSecond:road.compositeSelectedSecond};
+  assert(compositeEntry&&road.valid&&road.ownerCount===0&&road.compositeSelectedSecond);
+  assert.deepEqual(road.compositeClaims,['65900,356600']);
+  assert.deepEqual(road.composite.proof.moves.map(m=>[m.node,m.required]),[['65900,356600',true],['65800,351100',false]]);
+  assert(road.compositeClaimProof.every(q=>q.releasedAt>=q.clearAt-1e-8));
+  assert.deepEqual(road.compositeTransitions.map(q=>q.to),['osm:936872670:segment:0:forward','osm:936872672:segment:0:forward']);}
+ if(q?.status==='paired-restaged'){
+  assert(firstReceiver&&incoming.s>firstReceiver.rail&&q.caps.every(k=>k.ack&&k.heldEpoch===q.epoch));
+  if(!railRestage)railRestage={n,target:q.secondTarget,actual:incoming.s,firstTarget:q.firstTarget,caps:q.caps};
+  else assert(incoming.s===railRestage.actual,'stationary acknowledged rail restage drift');
+  if(retarget&&secondReceiver)break;
+ }
+}
+const end=Trams.__paired(),road=Drivers.pairedRoadState();
+return {request,drain,staged,initial,events,entered,firstReceiver,retarget,compositeEntry,secondReceiver,railRestage,reason,end,road:road&&{status:road.status,ownerCount:road.ownerCount,edge:road.edge,s:road.s,distance:road.distance},controlledPairComplete:!!railRestage&&!!retarget&&!!secondReceiver,productionAdmission:false};
+`);
+for(const [key,value] of Object.entries(actual))console.log('NATIVE PAIRED '+key+' '+JSON.stringify(value));
+if(!actual.controlledPairComplete){console.log('NATIVE PAIRED REFUSAL '+JSON.stringify({reason:actual.reason??actual.end?.reason??'bounded-progress-incomplete',positive:false}));process.exitCode=1;}
+else console.log('NATIVE PAIRED POSITIVE '+JSON.stringify({actualReceiver:actual.secondReceiver.s,actualSecond:actual.railRestage.actual,positive:true}));
