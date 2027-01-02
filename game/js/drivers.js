@@ -5916,6 +5916,77 @@ const Drivers = (() => {
     const i=fanGeometrySources.get(proof);
     return !!i&&i.actor===c&&i.world===world&&i.fleet===fleet&&pairedFanModeCurrent(c,i.token);
   }
+  // Dormant source acceptance observation, not an admission or actuation.
+  const INTERLOCK_FAN_LOCK_ENABLED=false;
+  const fanLockSources=new WeakMap();
+  function pairedFanLaneExcluded(c,p){
+    for(let k=0;k<p.route.length;k++){
+      const e=p.route[k],from=k===0?c.s:0,to=k===p.route.length-1?p.stop:e.len;
+      for(const n of k===p.route.length-1?p.choices:[p.route[k+1]]){
+        // Literal necessary conditions from prepareLaneChange, independent
+        // of transient speed, other cars, or native signal state.
+        if(!n||!e.one||e.round||e.custom||e.closed||e.lanes<2||e.road.l!==e.lanes||
+           n.closed||n.round||!n.one||n.lanes!==e.lanes||n.len<2||e.b.out.length<2||e.railMedian||e.railOffset||
+           StreetGeometry.underground(e.road)||to<1||Math.max(from,1)>e.len-(CHANGE_RUN+CHANGE_NOTICE+1.6))continue;
+        const cross=e.dx*n.dy-e.dy*n.dx,lane=p.lanes[k]+Math.sign(cross);
+        if(Math.abs(cross)<.6||e.dx*n.dx+e.dy*n.dy<-.65||lane<0||lane>=e.lanes)continue;
+        return false;
+      }
+    }
+    return true;
+  }
+  function pairedFanLockLifecycle(c,family){
+    if(!c||!family||c.routeMisses!==0||c.routeEdges!==null||itineraries.has(c)||c.nextParkingAt!==Infinity||
+       !c.goal||![c.goal.x,c.goal.y].every(Number.isFinite)||!family.paths.every(p=>pairedFanLaneExcluded(c,p)))return false;
+    // At most the two certified interior native decisions plus a terminal
+    // decision. Refuse goal arrival at any node, including the terminal
+    // outgoing choice; do not rely on a guessed future suffix.
+    return family.paths.every(p=>p.route.length<=4&&p.route.every(e=>Math.hypot(e.b.x-c.goal.x,e.b.y-c.goal.y)>=.001));
+  }
+  function pairedFanLockOffer(c,family){
+    const x=pairedRoad;
+    if(!INTERLOCK_FAN_LOCK_ENABLED||x?.status!=='receiver'||x.fanLockPending||x.fanLockObservation?.offer.source===x.receiverAck||
+       !pairedFanGeometryCurrent(c,family)||!pairedFanLockLifecycle(c,family))return null;
+    const i=fanModeSources.get(family.mode);
+    const offer=Object.freeze({family,source:x.receiverAck,generation:family.generation,sourceClock:clock,
+      roadRevision:worldRoadRevision,junctionRevision,admissionSupported:false});
+    fanLockSources.set(offer,{actor:c,sourceLease:x.receiverLease,world,fleet,goal:c.goal,
+      first:i.first,mode:i.mode,nextModes:i.nextModes});
+    x.fanLockPending=offer;return offer;
+  }
+  function pairedFanLockModeSame(a,b){
+    return !!a&&!!b&&a.edge===b.edge&&a.back===b.back&&a.preserve===b.preserve&&
+      a.legal.length===b.legal.length&&a.legal.every((q,n)=>q===b.legal[n])&&
+      a.allowed.length===b.allowed.length&&a.allowed.every((q,n)=>q===b.allowed[n]);
+  }
+  function pairedFanLockPreflight(c,offer,step){
+    const x=pairedRoad,i=fanLockSources.get(offer);
+    if(!INTERLOCK_FAN_LOCK_ENABLED||!i||c!==i.actor||x?.fanLockPending!==offer||x.status!=='receiver'||
+       x.receiverLease!==i.sourceLease||x.receiverAck!==offer.source||world!==i.world||fleet!==i.fleet||
+       c.goal!==i.goal||c.next!==i.first||interlockToken(c)!==offer.generation||
+       worldRoadRevision!==offer.roadRevision||junctionRevision!==offer.junctionRevision||
+       !Number.isFinite(step)||step<=0||step>.05||clock!==offer.sourceClock+step||
+       !pairedReceiverCurrent(x,c)||!pairedFanLockLifecycle(c,offer.family)||
+       JSON.stringify(routeIntentSource(c))!==JSON.stringify(offer.family.mode.source))return false;
+    return pairedFanLockModeSame(i.mode,pairedFanNodeMode(i.first,c.kind))&&
+      i.nextModes.every(m=>pairedFanLockModeSame(m,pairedFanNodeMode(m.edge,c.kind)))&&
+      !!pairedFanCommonFit(offer.family.paths);
+  }
+  function pairedFanLockObserve(R,step){
+    const x=pairedRoad,offer=x?.fanLockPending;
+    if(!offer)return;
+    const c=x.actor,valid=pairedFanLockPreflight(c,offer,step)&&Array.isArray(R?.peds)&&!R.peds.length&&
+      typeof SofiaLive!=='undefined'&&Array.isArray(SofiaLive.simulationRows)&&!SofiaLive.simulationRows.length;
+    x.fanLockPending=null;
+    // A one-substep source acceptance receipt. Deliberately never changes
+    // x.status, receiverLease, any room/claim, planner field, or rail cap.
+    x.fanLockObservation=Object.freeze({offer,acceptedSource:!!valid,sourceClock:offer.sourceClock,
+      acceptedClock:clock,step,generation:offer.generation,admissionSupported:false});
+  }
+  function pairedFanLockObservation(c,offer){
+    const x=pairedRoad,r=x?.fanLockObservation,i=fanLockSources.get(offer);
+    return i?.actor===c&&r?.offer===offer&&i.sourceLease===x.receiverLease&&i.world===world&&i.fleet===fleet?r:null;
+  }
   function pairedRoadState(){
     if(!pairedRoad)return null;
     const x=pairedRoad,c=x.actor,own=stageOwnerProgress(c);
@@ -7510,6 +7581,7 @@ const Drivers = (() => {
         slots.forEach((slot,i)=>groups[slot]=rank[i].group);
       }
       if(INTERLOCK_NATIVE_OFFERS_ENABLED)nativeRoadOfferLifecycle();
+      if(INTERLOCK_FAN_LOCK_ENABLED)pairedFanLockObserve(R,step);
       if(INTERLOCK_PAIRED_ROAD_ENABLED)pairedRoadSubstep(R);
       const order=groups.flat();
       for(const c of order){

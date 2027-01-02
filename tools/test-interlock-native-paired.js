@@ -4,9 +4,9 @@ const anchor='    build, update, seed, phase,',railAnchor='    __fleet:()=>fleet
 function once(s,a,b){assert.equal(s.split(a).length,2,a);return s.replace(a,b);}
 function run(body){
  let code=fixture.code;
- for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED','INTERLOCK_PAIRED_REGION_ROAD_ENABLED','INTERLOCK_PAIRED_REGION_ENABLED','INTERLOCK_FAN_MODE_ENABLED','INTERLOCK_FAN_GEOMETRY_ENABLED'])
+ for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED','INTERLOCK_PAIRED_REGION_ROAD_ENABLED','INTERLOCK_PAIRED_REGION_ENABLED','INTERLOCK_FAN_MODE_ENABLED','INTERLOCK_FAN_GEOMETRY_ENABLED','INTERLOCK_FAN_LOCK_ENABLED'])
  code=once(code,'const '+flag+'=false;','const '+flag+'=true;');
- code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__fanMode:pairedFanMode,__fanModeCurrent:pairedFanModeCurrent,__fanMember:pairedFanChoiceMember,__fanGeometry:pairedFanGeometry,__fanGeometryCurrent:pairedFanGeometryCurrent,__fanFit:pairedFanCommonFit,__pathGeometry:pairedPathGeometry,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedEndpoint:pairedCompositeEndpointContains,__pairedBodyBounds:interlockRoadBodyBounds,__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
+ code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__fanMode:pairedFanMode,__fanModeCurrent:pairedFanModeCurrent,__fanMember:pairedFanChoiceMember,__fanGeometry:pairedFanGeometry,__fanGeometryCurrent:pairedFanGeometryCurrent,__fanFit:pairedFanCommonFit,__pathGeometry:pairedPathGeometry,__fanLockOffer:pairedFanLockOffer,__fanLockPreflight:pairedFanLockPreflight,__fanLockObservation:pairedFanLockObservation,__fanLockLifecycle:pairedFanLockLifecycle,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedEndpoint:pairedCompositeEndpointContains,__pairedBodyBounds:interlockRoadBodyBounds,__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
  code=once(code,railAnchor,railAnchor+' __paired:pairedRailObservation,__entryExit:railCapEntryExit,__pathGeneration:tramPathIdentity,__requestAt:pairedDetectorIntervals,');
  return new Function('assert',fixture.prefix+code+'\n'+body)(assert);
 }
@@ -200,7 +200,27 @@ for(let n=0;n<6000;n++){
   assert(!Drivers.__pathGeometry(c,[c.e,short,short]).complete&&!Drivers.__pathGeometry(c,[c.e,short,null]).complete);
   try{c.choice=(before.choice||0)+1;assert(!Drivers.__fanGeometryCurrent(c,family));}finally{c.choice=before.choice;}
   assert(Drivers.__fanGeometryCurrent(c,family)&&c.goal===before.goal&&c.trip===before.trip&&c.routeEdges===before.route);
-  console.log('FAN GEOMETRY FAMILY '+JSON.stringify({commonTarget:family.commonTarget,shared:family.shared.map(m=>m.node),negative:true,admissionSupported:false}));break;
+  console.log('FAN GEOMETRY FAMILY '+JSON.stringify({commonTarget:family.commonTarget,shared:family.shared.map(m=>m.node),negative:true,admissionSupported:false}));
+  assert(Drivers.__fanLockLifecycle(c,family));
+  assert(!Drivers.__fanLockOffer(c,{...family})&&!Drivers.__fanLockOffer({...c},family));
+  try{c.nextParkingAt=0;assert(!Drivers.__fanLockOffer(c,family));}finally{c.nextParkingAt=Infinity;}
+  try{c.routeMisses=2;assert(!Drivers.__fanLockOffer(c,family));}finally{c.routeMisses=0;}
+  try{c.routeEdges=[short.twin];assert(!Drivers.__fanLockOffer(c,family));}finally{c.routeEdges=null;}
+  const lock=Drivers.__fanLockOffer(c,family);assert(lock&&lock.source===road.receiverAck&&!lock.admissionSupported);
+  assert(!Drivers.__fanLockOffer(c,family)&&!Drivers.__fanLockPreflight(c,lock,.05)&&!Drivers.__fanLockObservation(c,lock));
+  assert(!Drivers.__fanLockPreflight({...c},lock,.05)&&!Drivers.__fanLockPreflight(c,{...lock},.05));
+  // One genuine native road substep at the actual stationary receiver.
+  // The rail clock/positions do not advance because this is a source-only
+  // acceptance observation, not a paired motion permission.
+  const heldRail=rails.map(t=>[t.s,t.dir,t.travelDistance]),sourceDistance=c.distance,sourceS=c.s,sourcePose=Drivers.place(c);
+  game.vt+=.05;Drivers.update(.05,R);
+  const observed=Drivers.__fanLockObservation(c,lock),afterRoad=Drivers.pairedRoadState();
+  assert(observed&&observed.acceptedSource&&!observed.admissionSupported&&observed.acceptedClock===observed.sourceClock+.05);
+  assert(!Drivers.__fanLockPreflight(c,lock,.05)&&!Drivers.__fanLockObservation(c,{...lock})&&!Drivers.__fanLockObservation({...c},lock));
+  assert(c.distance===sourceDistance&&c.s===sourceS&&Drivers.place(c).x===sourcePose.x&&Drivers.place(c).y===sourcePose.y&&Drivers.place(c).ang===sourcePose.ang);
+  assert.deepEqual(rails.map(t=>[t.s,t.dir,t.travelDistance]),heldRail);
+  assert(afterRoad.valid&&afterRoad.receiverOnly&&afterRoad.receiverAck===road.receiverAck&&afterRoad.ownerCount===0&&c.routeEdges===before.route&&c.goal===before.goal&&c.trip===before.trip);
+  console.log('FAN SOURCE LOCK '+JSON.stringify({sourceClock:observed.sourceClock,acceptedClock:observed.acceptedClock,step:observed.step,generation:observed.generation,acceptedSource:observed.acceptedSource,movement:false,admissionSupported:false}));break;
  }
 }
 const end=Trams.__paired(),road=Drivers.pairedRoadState();
