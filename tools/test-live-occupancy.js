@@ -27,7 +27,10 @@ const context=vm.createContext({Math,Date,GRID:96,WorldScale:{toMetres:n=>n*25},
   placeBus:b=>({...b,ang:0}),
   pointAt:(p,s)=>({x:p.x,y:p.y,dx:1,dy:0}),
   SofiaLiveOccupancy:undefined});
-vm.runInContext(streets.slice(vehicleStart,vehicleEnd)+'\n'+nearby+'\nconst RendererProbe={'+pedMethod+'};\n'+tramList+'\n'+
+const interlockFlags=trams.match(/^  const INTERLOCK_PAIRED_RAIL_ENABLED=(?:true|false);$/gm);
+assert.equal(interlockFlags?.length,1,'missing or ambiguous native paired rail flag');
+assert.equal(interlockFlags[0].trim(),'const INTERLOCK_PAIRED_RAIL_ENABLED=false;','occupancy fixture must exercise default native behavior');
+vm.runInContext(streets.slice(vehicleStart,vehicleEnd)+'\n'+nearby+'\nconst RendererProbe={'+pedMethod+'};\n'+interlockFlags[0]+'\n'+tramList+'\n'+
   extractFunction(drivers,'hasPassengerActivity')+'\n'+extractFunction(drivers,'busReplacement')+'\n'+extractFunction(drivers,'officialRoadFleet')+'\n'+extractFunction(drivers,'protectedRoadDeparture')+'\n'+extractFunction(drivers,'representedBusServices')+'\n'+
   "const vehicleFootprintsOverlap=VehicleGeometry.vehicleFootprintsOverlap;const liveRoadTransit=()=>[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];\n"+visibleBuses+"\nglobalThis.RendererProbe=RendererProbe;globalThis.Trams={list,tramReplacement,clock:0};globalThis.Drivers={nearbyVehicles,visibleBuses,busReplacement};globalThis.VehicleGeometry=VehicleGeometry;",context);
 vm.runInContext(read('game/js/live.js')+'\nglobalThis.liveRef=SofiaLive;',context);
