@@ -5594,7 +5594,7 @@ const Drivers = (() => {
   function pairedCompositeProof(c){
  const fail=(reason,detail={})=>({complete:false,reason,...detail});
  if(!pairedReceiverCurrent(pairedRoad,c)||!c.chosen||!c.next)return fail('stationary-or-native-choice');
- const e=c.e,link=c.next,dim=VehicleGeometry.size(c.kind),remaining=e.len-c.s;
+ const e=c.e,link=c.next;
  const info=q=>({edge:q.stableId,len:q.len,through:q.b.throughMargin??0,merge:q.b.mergeSetback??0,signal:!!q.b.signal});
  if(!legalTurn(e,link,c.kind)||!canLeave(link,c.kind)||link.a!==e.b||link.round||link.closed||link.custom)return fail('native-link-invalid',{link:info(link)});
  // The native planned branch can select any legal graph edge, not just
@@ -5607,23 +5607,52 @@ const Drivers = (() => {
  const second=firstOut[0];
  if(second===link.twin||second.round||second.closed||second.custom||!second.road||StreetGeometry.underground(second.road)||!canLeave(second,c.kind))
  return fail('second-edge-unsupported',{link:info(link),second:info(second)});
+ return pairedPathGeometry(c,[e,link,second]);
+}
+ // Geometry only: caller must prove that every supplied path is native-
+ // eligible and reserve all branch alternatives before any movement.
+ function pairedPathGeometry(c,route){
+ const fail=(reason,detail={})=>({complete:false,reason,...detail});
+ if(!c||!Array.isArray(route)||route.length<3||route.length>6||route[0]!==c.e||
+    route[1]!==c.next||!c.chosen||route.some(q=>!q||!edges.includes(q)||!q.b||!Number.isFinite(q.len)||q.len<=0)||new Set(route).size!==route.length||
+    new Set(route.slice(0,-1).map(e=>e?.b)).size!==route.length-1)
+   return fail('path-occurrence-unsupported');
+ const e=c.e,link=c.next,second=route.at(-1),dim=VehicleGeometry.size(c.kind),remaining=e.len-c.s;
+ const info=q=>({edge:q.stableId,len:q.len,through:q.b.throughMargin??0,merge:q.b.mergeSetback??0,signal:!!q.b.signal});
+ if(!Number.isFinite(remaining)||remaining<0||remaining>e.len||![dim.l,dim.w].every(v=>Number.isFinite(v)&&v>0))return fail('path-source-unknown');
  if(!Array.isArray(second.b.out)||second.b.out.length===0||second.b.out.length>8||
     second.b.out.some(q=>!q||q.a!==second.b||!Number.isFinite(q.len)||q.len<=0))
  return fail('second-outgoing-graph-unknown',{link:info(link),second:info(second)});
  const outs=second.b.out.filter(q=>legalTurn(second,q,c.kind)),possible=[null,...outs];
  if(!outs.length||outs.some(q=>q.round||q.closed||q.custom||!q.road||StreetGeometry.underground(q.road)))
  return fail('second-outgoing-branch-unknown',{link:info(link),second:info(second),outs:outs.map(info)});
- const move=interlockMovementBundle(c);
- if(!move)return fail('first-movement-unknown',{link:info(link),second:info(second)});
- const firstThreshold=remaining+dim.l+Math.max(e.b.throughMargin||0,.22)+move.maximumRailExtension;
- const l=laneOffset(link,c.lane,c.kind),l2=laneOffset(second,l.idx,c.kind);
- if(l.idx!==0||l2.idx!==0||![l.off,l2.off].every(Number.isFinite))return fail('lane-unsupported');
- const first={...c,e:link,prev:e,prevOff:c.off,lane:l.idx,off:l.off,s:0,next:second,chosen:true};
- const move2=interlockMovementBundle(first);
- if(!move2)return fail('second-movement-unknown',{link:info(link),second:info(second),firstThreshold});
- const secondThreshold=remaining+link.len+dim.l+Math.max(link.b.throughMargin||0,.22)+move2.maximumRailExtension;
- const threshold=Math.max(firstThreshold,secondThreshold);
- const base={...first,e:second,prev:link,prevOff:l.off,lane:l2.idx,off:l2.off,s:0,next:null,chosen:false};
+ const parts=[],moves=[],lanes=[],offs=[];
+ let a={...c},total=0;
+ for(let k=0;k<route.length;k++){
+   const q=route[k],next=route[k+1]??null;
+   if(!q||a.e!==q||q.closed||q.round||q.custom||!q.road||StreetGeometry.underground(q.road)||
+      !Number.isFinite(q.len)||q.len<=0||!Number.isFinite(a.s)||a.s<0||a.s>q.len||
+      a.lane!==0||!Number.isFinite(a.off))return fail('path-edge-unknown',{occurrence:k});
+   lanes.push(a.lane);offs.push(a.off);
+   if(!next){parts.push({a,from:a.s,to:null,choices:possible});break;}
+   if(next.a!==q.b||next===q.twin||!legalTurn(q,next,c.kind)||!canLeave(next,c.kind))
+     return fail('path-native-choice-unknown',{occurrence:k});
+   a={...a,next,chosen:true};
+   const m=interlockMovementBundle(k===0?c:a);
+   if(!m)return fail('native-movement-unknown',{occurrence:k});
+   total+=q.len-a.s;
+   if(!Number.isFinite(total)||total>12)return fail('path-distance-bound');
+   const threshold=total+dim.l+Math.max(q.b.throughMargin||0,.22)+m.maximumRailExtension;
+   if(!Number.isFinite(threshold))return fail('native-threshold-unknown',{occurrence:k});
+   moves.push(Object.freeze({occurrence:k,edge:q.stableId,next:next.stableId,node:junctionId(q.b),
+     required:!!q.b.junction||next===q.twin,threshold,...m}));
+   parts.push({a,from:a.s,to:q.len,choices:k?[null,next]:[next]});
+   const l=laneOffset(next,a.lane,c.kind);
+   if(!l||l.idx!==0||!Number.isFinite(l.off))return fail('lane-unsupported');
+   a={...a,e:next,prev:q,prevOff:a.off,lane:l.idx,off:l.off,s:0,next:null,chosen:false};
+ }
+ const firstThreshold=moves[0].threshold,secondThreshold=moves[1].threshold,
+   threshold=Math.max(...moves.map(m=>m.threshold)),base=a;
  // A stationary source slot must precede every possible outgoing
  // native line. Evaluate actual entryStopLine over the proposed endpoint
  // remainder rather than merely at edge start; special dynamic approaches
@@ -5640,30 +5669,32 @@ const Drivers = (() => {
    stop=next;
  }
  const stopLines=possible.map(q=>entryStopLine(second,q,dim.l,second.len-stop));
- if(!Number.isFinite(stop)||stop<=0||remaining+link.len+stop<=threshold+.025||
+ if(!Number.isFinite(stop)||stop<=0||total+stop<=threshold+.025||
     stopLines.some(v=>!Number.isFinite(v)||second.len-stop<v-1e-10))
  return fail('two-hop-claim-storage',{link:info(link),second:info(second),outs:possible.map(q=>q&&info(q)),threshold,firstThreshold,secondThreshold,remaining,stop,stopLines});
  // Source-specific dynamic stop-line overrides cannot be inferred merely
  // from a legal adjacency. This witness records entry margins only; any
  // positive is geometry candidate, not native signal or room permission.
  const union=boxes=>[Math.min(...boxes.map(b=>b[0])),Math.min(...boxes.map(b=>b[1])),Math.max(...boxes.map(b=>b[2])),Math.max(...boxes.map(b=>b[3]))];
- const rows=[],append=(a,from,to,choices)=>{
+ const rows=[],intervals=[],append=(a,from,to,choices,occurrence)=>{
    const count=Math.max(1,Math.ceil((to-from)/.05));
    if(rows.length+count>256)return false;
    for(let j=0;j<count;j++){
-     const lo=from+(to-from)*j/count,hi=from+(to-from)*(j+1)/count;
+     const lo=j===0?from:from+(to-from)*j/count,hi=j===count-1?to:from+(to-from)*(j+1)/count;
+     if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo<from||hi>to||hi<lo)return false;
      const all=choices.map(next=>interlockRoadBodyBounds({...a,next,chosen:!!next},lo,hi));
      if(all.some(q=>!q))return false;
-     rows.push(union(all.map(q=>q.box)));
+     const box=Object.freeze(union(all.map(q=>q.box)));rows.push(box);
+     intervals.push(Object.freeze({occurrence,edge:a.e.stableId,lo,hi,box}));
    }
    return true;
  };
- if(!append(c,c.s,e.len,[link])||!append(first,0,link.len,[null,second])||!append(base,0,stop,possible))return fail('continuous-road-unknown',{link:info(link),second:info(second),outs:possible.map(q=>q&&info(q)),stop,threshold,firstThreshold,secondThreshold});
+ if(total+stop>12||!parts.every((part,k)=>append(part.a,part.from,k===parts.length-1?stop:part.to,part.choices,k)))return fail('continuous-road-unknown',{link:info(link),second:info(second),outs:possible.map(q=>q&&info(q)),stop,threshold,firstThreshold,secondThreshold});
  // The native travel cap is a distance, while the accumulated edge
  // station may round slightly below the nominal stop. Enclose that
  // entire attainable final interval; never enlarge the permitted stop.
  const receiverStation=Object.freeze([Math.max(0,stop-1e-8),stop]);
- if(!(receiverStation[0]>0)||remaining+link.len+receiverStation[0]<=threshold+.025)
+ if(!(receiverStation[0]>0)||total+receiverStation[0]<=threshold+.025)
    return fail('receiver-station-margin');
  const end=possible.map(next=>{
    const a={...base,next,chosen:!!next,s:stop},b=interlockRoadBodyBounds(a,receiverStation[0],receiverStation[1]),pose=place(a);
@@ -5675,7 +5706,7 @@ const Drivers = (() => {
      roadClear(a.kind,pose.x,pose.y,pose.ang)?b.box:null;
  });
  if(end.some(q=>!q))return fail('receiver-branch-unknown',{link:info(link),second:info(second),stop});
- return Object.freeze({complete:true,route:Object.freeze([e,link,second]),choices:Object.freeze(possible),stop,threshold,firstThreshold,secondThreshold,remaining,lanes:Object.freeze([c.lane,l.idx,l2.idx]),offs:Object.freeze([c.off,l.off,l2.off]),moves:Object.freeze([Object.freeze({node:junctionId(e.b),required:!!e.b.junction||link===e.twin,...move}),Object.freeze({node:junctionId(link.b),required:!!link.b.junction||second===link.twin,...move2})]),rows:Object.freeze(rows.concat(move.boxes,move2.boxes).map(Object.freeze)),receiverStation,receiver:Object.freeze(union(end))});
+ return Object.freeze({complete:true,route:Object.freeze(route.slice()),choices:Object.freeze(possible),stop,threshold,firstThreshold,secondThreshold,remaining,total:total+stop,lanes:Object.freeze(lanes),offs:Object.freeze(offs),moves:Object.freeze(moves),intervals:Object.freeze(intervals),rows:Object.freeze(rows.concat(moves.flatMap(m=>m.boxes)).map(Object.freeze)),receiverStation,receiver:Object.freeze(union(end))});
 }
   function pairedCompositeOffer(){return pairedCompositeSource(false);}
   const INTERLOCK_PAIRED_REGION_ROAD_ENABLED=false;
@@ -5836,6 +5867,54 @@ const Drivers = (() => {
     if(!pairedFanModeCurrent(c,token))return false;
     const i=fanModeSources.get(token),m=edge===i.first?i.mode:i.nextModes.find(q=>q.edge===edge);
     return !!m&&m.allowed.includes(next)&&edges.includes(next);
+  }
+  // Same-clock geometry family, never an admission or native route lock.
+  const INTERLOCK_FAN_GEOMETRY_ENABLED=false;
+  const fanGeometrySources=new WeakMap();
+  function pairedFanGeometry(c,token){
+    if(!INTERLOCK_FAN_GEOMETRY_ENABLED||!pairedFanModeCurrent(c,token))return null;
+    const i=fanModeSources.get(token),paths=[];
+    for(const choice of i.mode.allowed){
+      let route=[c.e,i.first,choice],p=pairedPathGeometry(c,route);
+      // Extend only when the first receiver lacks storage, and the next
+      // source mode has exactly one native nonback choice. Other unknown
+      // shapes do not become proof by continuing past them.
+      if(!p.complete&&['two-hop-claim-storage','receiver-station-margin'].includes(p.reason)){
+        const m=i.nextModes.find(q=>q.edge===choice);
+        if(!m||m.allowed.length!==1)return null;
+        route=route.concat(m.allowed[0]);p=pairedPathGeometry(c,route);
+      }
+      if(!p.complete||!Object.isFrozen(p)||p.moves.length!==route.length-1)return null;
+      paths.push(p);
+    }
+    if(paths.length!==i.mode.allowed.length||paths.length<2||paths.length>4)return null;
+    const fit=pairedFanCommonFit(paths);
+    if(!fit)return null;
+    const proof=Object.freeze({generation:token.generation,sourceClock:clock,roadRevision:worldRoadRevision,junctionRevision,
+      mode:token,paths:Object.freeze(paths),shared:fit.shared,commonTarget:fit.commonTarget,admissionSupported:false});
+    fanGeometrySources.set(proof,{actor:c,token,world,fleet});
+    return proof;
+  }
+  function pairedFanCommonFit(paths){
+    if(!Array.isArray(paths)||paths.length<2||paths.length>4||paths.some(p=>!p?.complete||!Array.isArray(p.moves)||!Array.isArray(p.route)||p.moves.length!==p.route.length-1||p.moves.some((m,k)=>!m||m.occurrence!==k||!m.movement||typeof m.node!=='string'||m.edge!==p.route[k]?.stableId||m.next!==p.route[k+1]?.stableId||typeof m.required!=='boolean'||!Number.isFinite(m.threshold)||m.threshold<0||m.threshold>=p.total-.025||!pairedDerivedBoundsValid(m.movement))||!Number.isFinite(p.total)||p.total<=0))return null;
+    const commonTarget=Math.min(...paths.map(p=>p.total)),shared=[];
+    // This is a common distance budget before the native branch choice,
+    // not a common physical receiver or an admission certificate.
+    // Only occurrences whose current and next native edge are common to
+    // every path may claim before actual branch selection.
+    for(let k=0;k<Math.min(...paths.map(p=>p.moves.length));k++){
+      const m=paths[0].moves[k];
+      if(!paths.every(p=>p.route[k]===paths[0].route[k]&&p.route[k+1]===paths[0].route[k+1]))break;
+      if(!paths.every(p=>{const q=p.moves[k];return q.node===m.node&&q.required===m.required&&q.threshold===m.threshold&&pairedMovementMatches(m,q.movement)&&pairedMovementMatches(q,m.movement);})||
+         !Number.isFinite(m.threshold)||m.threshold>=commonTarget-.025)return null;
+      shared.push(m);
+    }
+    if(!shared.length||!Number.isFinite(commonTarget)||commonTarget<=0)return null;
+    return Object.freeze({commonTarget,shared:Object.freeze(shared)});
+  }
+  function pairedFanGeometryCurrent(c,proof){
+    const i=fanGeometrySources.get(proof);
+    return !!i&&i.actor===c&&i.world===world&&i.fleet===fleet&&pairedFanModeCurrent(c,i.token);
   }
   function pairedRoadState(){
     if(!pairedRoad)return null;

@@ -4,9 +4,9 @@ const anchor='    build, update, seed, phase,',railAnchor='    __fleet:()=>fleet
 function once(s,a,b){assert.equal(s.split(a).length,2,a);return s.replace(a,b);}
 function run(body){
  let code=fixture.code;
- for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED','INTERLOCK_PAIRED_REGION_ROAD_ENABLED','INTERLOCK_PAIRED_REGION_ENABLED','INTERLOCK_FAN_MODE_ENABLED'])
+ for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED','INTERLOCK_PAIRED_REGION_ROAD_ENABLED','INTERLOCK_PAIRED_REGION_ENABLED','INTERLOCK_FAN_MODE_ENABLED','INTERLOCK_FAN_GEOMETRY_ENABLED'])
  code=once(code,'const '+flag+'=false;','const '+flag+'=true;');
- code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__fanMode:pairedFanMode,__fanModeCurrent:pairedFanModeCurrent,__fanMember:pairedFanChoiceMember,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedEndpoint:pairedCompositeEndpointContains,__pairedBodyBounds:interlockRoadBodyBounds,__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
+ code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__fanMode:pairedFanMode,__fanModeCurrent:pairedFanModeCurrent,__fanMember:pairedFanChoiceMember,__fanGeometry:pairedFanGeometry,__fanGeometryCurrent:pairedFanGeometryCurrent,__fanFit:pairedFanCommonFit,__pathGeometry:pairedPathGeometry,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedEndpoint:pairedCompositeEndpointContains,__pairedBodyBounds:interlockRoadBodyBounds,__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
  code=once(code,railAnchor,railAnchor+' __paired:pairedRailObservation,__entryExit:railCapEntryExit,__pathGeneration:tramPathIdentity,__requestAt:pairedDetectorIntervals,');
  return new Function('assert',fixture.prefix+code+'\n'+body)(assert);
 }
@@ -169,7 +169,38 @@ for(let n=0;n<6000;n++){
   try{c.goal={...before.goal};assert(!Drivers.__fanModeCurrent(c,source));}finally{c.goal=before.goal;}
   try{c.choice=(before.choice||0)+1;assert(!Drivers.__fanModeCurrent(c,source));}finally{c.choice=before.choice;}
   assert(Drivers.__fanModeCurrent(c,source)&&c.trip===before.trip&&c.routeEdges===before.route);
-  console.log('FAN MODE SOURCE '+JSON.stringify(source));break;
+  console.log('FAN MODE SOURCE '+JSON.stringify(source));
+  const family=Drivers.__fanGeometry(c,source);
+  assert(family&&!family.admissionSupported&&Drivers.__fanGeometryCurrent(c,family));
+  assert.equal(family.paths.length,2);
+  const a=family.paths.find(p=>p.route[2]===north),w=family.paths.find(p=>p.route[2].sourceWayId==='1198097539');
+  assert(a&&w&&Object.isFrozen(family)&&Object.isFrozen(family.paths)&&Object.isFrozen(a.moves)&&Object.isFrozen(w.receiver));
+  assert.deepEqual(a.route.map(e=>e.stableId),['osm:658247780:segment:0:forward','osm:1198097540:segment:0:forward','osm:317182842:segment:0:forward','osm:317182842:segment:1:forward']);
+  assert.deepEqual(w.route.map(e=>e.stableId),['osm:658247780:segment:0:forward','osm:1198097540:segment:0:forward','osm:1198097539:segment:0:forward']);
+  assert.deepEqual(a.moves.map(m=>[m.occurrence,m.node,m.required]),[[0,'66900,272100',true],[1,'62200,271100',true],[2,'60300,280900',false]]);
+  assert.deepEqual(w.moves.map(m=>[m.occurrence,m.node,m.required]),[[0,'66900,272100',true],[1,'62200,271100',true]]);
+  assert.equal(a.stop,.9399999999999998);assert.equal(w.stop,1.1848261318392956);
+  assert.equal(family.commonTarget,w.total);assert.equal(family.shared.length,1);assert(family.shared[0].threshold<family.commonTarget-.025);
+  for(const p of family.paths){
+    assert(p.receiverStation[0]===p.stop-1e-8&&p.receiverStation[1]===p.stop&&p.total>p.threshold+.025);
+    assert.deepEqual(p.choices.map(e=>e?.stableId??null).sort(),(p===a?[null,'osm:408154961:segment:0:forward']:[null,'osm:1198097538:segment:0:forward','osm:1198097539:segment:0:reverse']).sort());
+    for(let k=0;k<p.route.length;k++){
+      const rows=p.intervals.filter(q=>q.occurrence===k);
+      assert(rows.length&&rows[0].lo===(k===0?c.s:0)&&rows.at(-1).hi===(k===p.route.length-1?p.stop:p.route[k].len));
+      assert(rows.every((q,i)=>q.lo>=0&&q.hi<=p.route[k].len&&q.hi>=q.lo&&(!i||q.lo===rows[i-1].hi)));
+    }
+    console.log('FAN GEOMETRY PATH '+JSON.stringify({route:p.route.map(e=>e.stableId),stop:p.stop,total:p.total,threshold:p.threshold,receiverStation:p.receiverStation,intervals:p.intervals.length,claims:p.moves.map(m=>({node:m.node,required:m.required,threshold:m.threshold,occurrence:m.occurrence})),terminal:p.choices.map(e=>e?.stableId??null)}));
+  }
+  assert(!Drivers.__fanGeometry(c,{...source})&&!Drivers.__fanGeometryCurrent({...c},family)&&!Drivers.__fanGeometryCurrent(c,{...family}));
+  assert(!Drivers.__fanFit([a,{...w,total:family.shared[0].threshold}]));
+  assert(!Drivers.__fanFit([a,{...w,complete:false}]));
+  assert(!Drivers.__fanFit([a,{...w,moves:[{...w.moves[0],occurrence:1},w.moves[1]]}]));
+  assert(!Drivers.__fanFit([a,{...w,moves:[null,w.moves[1]]}]));
+  assert(!Drivers.__fanFit([a,{...w,moves:[{...w.moves[0],movement:{...w.moves[0].movement,bounds:{x0:0,y0:0,x1:0,y1:0}}},w.moves[1]]}]));
+  assert(!Drivers.__pathGeometry(c,[c.e,short,short]).complete&&!Drivers.__pathGeometry(c,[c.e,short,null]).complete);
+  try{c.choice=(before.choice||0)+1;assert(!Drivers.__fanGeometryCurrent(c,family));}finally{c.choice=before.choice;}
+  assert(Drivers.__fanGeometryCurrent(c,family)&&c.goal===before.goal&&c.trip===before.trip&&c.routeEdges===before.route);
+  console.log('FAN GEOMETRY FAMILY '+JSON.stringify({commonTarget:family.commonTarget,shared:family.shared.map(m=>m.node),negative:true,admissionSupported:false}));break;
  }
 }
 const end=Trams.__paired(),road=Drivers.pairedRoadState();
