@@ -1191,18 +1191,30 @@ const Trams = (() => {
     const token=pathBoundTokens.get(tr);
     return token?.path===tr.path?token.actorGeneration:null;
   }
-  function previewTramBodyBounds(tr,travel,{maxSections=768,maxSectionLength=.05}={}){
+  function previewTramBodyBounds(tr,travel,options={}){
+    return tramBodyWindow(tr,0,travel,options,false);
+  }
+  // Geometry-only page on the actual current registered path/direction.
+  // Offset is from the unchanged measured source station, not a cloned
+  // or relocated actor. Every page remains bounded to 32 tiles.
+  function previewTramBodyWindow(tr,offset,travel,options={}){
+    return tramBodyWindow(tr,offset,travel,options,true);
+  }
+  function tramBodyWindow(tr,offset,travel,{maxSections=768,maxSectionLength=.05}={},paged=false){
     if(!Number.isInteger(maxSections)||maxSections<1||maxSections>768||
        !Number.isFinite(maxSectionLength)||maxSectionLength<=0||maxSectionLength>.05)
       throw new RangeError('Invalid tram body bound');
     const beforeClock=clock,sourceS=tr?.s??null,sourceDir=tr?.dir??null;
-    let actorGeneration=null;
+    let actorGeneration=null,windowStart=null,windowEnd=null,windowEndOffset=null,sourceTurnback=null;
     const out=(reason,rows=[],unknown=[])=>Object.freeze({actorId:tr?.id??null,
       actorGeneration,sourceClock:beforeClock,sourceS,sourceDir,requestedTravel:travel,
+      ...(paged?{windowOffset:offset,windowTravel:travel,windowStart,windowEnd,windowEndOffset,
+        sourceTurnback,windowRevision:'tram-direction-window-1'}:{}),
       revision:'tram-path-body-bounds-1',stopReason:reason,complete:reason==='bounded',
       rows:Object.freeze(rows),unknown:Object.freeze(unknown),directionHorizonOnly:true,
       turnbackFutureCovered:false,clearanceProven:false,admissionSupported:false});
     if(!Number.isFinite(travel)||travel<0||travel>32)return out('invalid-travel');
+    if(!Number.isFinite(offset)||offset<0||offset>128||offset+travel>128)return out('invalid-window-offset');
     if(!tr||!fleet.includes(tr)||tr.parked||tr.gone||tr.source!=='sim'||!tr.path||
        ![1,-1].includes(tr.dir)||!Number.isFinite(tr.s)||serviceRepresented(tr)||
        typeof RailGeometry==='undefined'||typeof RailGeometry.trackBounds!=='function'||
@@ -1212,10 +1224,16 @@ const Trams = (() => {
        tr.s<start||tr.s>end||!Array.isArray(p.cum)||p.cum.length<2||p.cum.length>10000||
        !Array.isArray(p.pts)||p.pts.length!==p.cum.length||p.pts.some(q=>!Array.isArray(q)||q.length<2||!Number.isFinite(q[0])||!Number.isFinite(q[1]))||p.cum[0]!==0||p.cum.at(-1)!==p.len||
        p.cum.some((v,i)=>!Number.isFinite(v)||(i>0&&v<=p.cum[i-1])))return out('path-domain');
-    const remaining=(turnback(tr)-tr.s)*tr.dir;
-    if(travel>remaining)return out('turnback-limit');
-    const dst=travel===remaining?turnback(tr):tr.s+tr.dir*travel;
-    if(!Number.isFinite(dst)||dst<start||dst>end)return out('path-domain');
+    sourceTurnback=turnback(tr);
+    const remaining=(sourceTurnback-tr.s)*tr.dir;
+    windowEndOffset=offset+travel;
+    if(offset>remaining||windowEndOffset>remaining)return out('turnback-limit');
+    // Preserve the exact service tip and reuse a shared absolute offset
+    // for adjoining pages, so their station endpoints are identical.
+    windowStart=offset===remaining?sourceTurnback:tr.s+tr.dir*offset;
+    const dst=windowEndOffset===remaining?sourceTurnback:tr.s+tr.dir*windowEndOffset;
+    windowEnd=dst;
+    if(![windowStart,dst].every(Number.isFinite)||windowStart<start||windowStart>end||dst<start||dst>end)return out('path-domain');
     actorGeneration=tramPathIdentity(tr);if(actorGeneration===null)return out('actor-generation');
     const dv=new DataView(new ArrayBuffer(8)),finite=Number.isFinite;
     function adjacent(x,d){
@@ -1251,7 +1269,7 @@ const Trams = (() => {
       if(!b.complete)throw Error(b.reason||'rail-unknown');
       return b.center;
     }
-    const low=Math.min(tr.s,dst),high=Math.max(tr.s,dst),spans=[];
+    const low=Math.min(windowStart,dst),high=Math.max(windowStart,dst),spans=[];
     for(let i=0;i<p.cum.length-1;i++){
       const lo=Math.max(low,p.cum[i]),hi=Math.min(high,p.cum[i+1]);if(hi<lo)continue;
       const n=Math.max(1,Math.ceil((hi-lo)/Math.min(maxSectionLength,(p.cum[i+1]-p.cum[i])*.2)));
@@ -1914,7 +1932,7 @@ const Trams = (() => {
     fit,
     update,
     list:readPoses,publishPoses,
-    setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,previewTramBodyBounds,dwellSeconds:DWELL,
+    setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,previewTramBodyBounds,previewTramBodyWindow,dwellSeconds:DWELL,
     departureCounts(observations){
       const real=protectPassengers(observations.filter(v=>v.kind==='tram'));
       const rows=real.length?real:protectPassengers((live?.list||[]).filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID));
