@@ -2041,7 +2041,7 @@ return rows;
     }
     const valid=Array.isArray(observations)&&!observations.length&&fleet.length===2&&
       fleet.every(t=>railCapIdentity(t)&&!cells?.interlockRepresented?.(t))&&
-      frame.road?.observationComplete&&frame.road.counts.cars===1&&frame.road.counts.buses===0&&
+      frame.road?.observationComplete&&(frame.road.counts.cars===1||Drivers.initialQueueRoster(frame.road))&&frame.road.counts.buses===0&&
       frame.road.counts.peds===0&&frame.road.counts.liveRows===0&&
       Array.isArray(cells?.interlockRawRequests)&&cells.interlockRawRequests.length<=1024&&
       cells.interlockRawRequests.every(q=>fleet.includes(q.tr)&&Number.isFinite(q.room)&&Number.isFinite(q.arrival)&&typeof q.arm==='string')&&
@@ -2063,10 +2063,10 @@ return rows;
         oldDrain=(oldExit-old.s)*old.dir,firstLimit=route.entry-incoming.dir*(.3+2*radius);
       const oldRows=railCapBounds(old,oldRem),drain=railCapBounds(old,oldDrain),first=railCapBounds(incoming,(firstLimit-incoming.s)*incoming.dir);
       if(!oldRows||!drain||!first)return fail('initial-bounds');
-      const road=offer.proof.rows.map(r=>r.box).concat(offer.proof.moves.flatMap(m=>m.boxes));
+      const waiting=offer.queueWaiters??[],road=offer.proof.rows.map(r=>r.box).concat(offer.proof.moves.flatMap(m=>m.boxes),waiting);
       const a=pairedTarget(incoming,first,road.concat(drain.map(r=>r.box)),incoming.s,false);
       if(!a)return fail('incoming-stage');
-      if(!pairedBoxesDisjoint(drain.map(r=>r.box),[offer.stageBox]))return fail('old-owner-stage');
+      if(!pairedBoxesDisjoint(drain.map(r=>r.box),[offer.stageBox,...waiting]))return fail('old-owner-stage');
       // Old owner remains native until measured exit, then target only a
       // request-free stop before reversal. Its post-exit path must not
       // intersect first road corridor or incoming held stage.
@@ -2186,6 +2186,7 @@ return rows;
       return;
     }
     if(p.status==='road'&&roadState?.receiverAck){
+      if(p.offer.queueWaiters)throw Error('controlled initial queue requires fresh next lease before rail release');
       if(roadState.offer!==p.offer||!roadState.receiverOnly||!roadState.valid||roadState.ownerCount!==0||roadState.speed>.02||roadState.progressSpeed>.02){p.status='fault';throw Error('controlled paired receiver state lost');}
       const remaining=Math.min(16,(turnback(a.actor)-a.actor.s)*a.dir-(radius+.3));
       const rows=railCapBounds(a.actor,remaining),held=railCapBounds(b.actor,0);

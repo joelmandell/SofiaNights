@@ -2812,7 +2812,7 @@ const Drivers = (() => {
     const id=junctionId(node),held=activeJunction(id);
     if(held&&held.actor!==actor)return false;
     if(held&&(held.clearAt!==null||held.movement===movement)){held.until=clock+1.5;if(INTERLOCK_NATIVE_OFFERS_ENABLED)nativeRoadClaimObservation(actor,id,clearance,true);return true;}
-    if(!held&&stageBlocksNewClaim(actor))return false;
+    if(!held&&(stageBlocksNewClaim(actor)||initialQueueWaiter(actor)))return false;
     if(INTERLOCK_LOCAL_RESOURCE_ENABLED&&localResourceClaimFits(actor,id,clearance,movement)===false)return false;
     if(INTERLOCK_PAIRED_ROAD_ENABLED&&!pairedRoadClaimFits(actor,id,clearance,movement))return false;
     const candidates=new Set();
@@ -2838,6 +2838,7 @@ const Drivers = (() => {
     const record={actor,node:{x:node.x,y:node.y,underground:!!node.underground},movement:movement||held?.movement||null,until:clock+1.5,clearAt,pedestrian:!!held?.pedestrian};
     if(held)unindexClaim(id,held);junctionOwners.set(id,record);indexClaim(id,record);
     (actor.junctions??=new Set()).add(id);
+    if(INTERLOCK_INITIAL_QUEUE_ENABLED)initialQueueClaimReceipt(actor,id,record);
     if(INTERLOCK_LOCAL_RESOURCE_ENABLED)localResourceClaimReceipt(actor,id,record);
     if(INTERLOCK_FAN_TRAVEL_ENABLED)pairedFanClaimReceipt(actor,id,record);
     if(INTERLOCK_NATIVE_OFFERS_ENABLED)nativeRoadClaimObservation(actor,id,clearance,false);
@@ -3688,7 +3689,7 @@ const Drivers = (() => {
     return coachNodes.busy.has(junctionId(node));
   }
   function prepareLaneChange(c,list,R){
-    if(localResourceActor(c))return; // Preserve an accepted finite lane footprint.
+    if(localResourceActor(c)||initialQueueActor(c))return; // Preserve an accepted finite lane footprint.
     const e=c.e,n=c.next;
     if(c.change||!e.one||e.round||e.custom||e.closed||e.lanes<2||e.road.l!==e.lanes||
        !n||n.closed||n.round||!n.one||n.lanes!==e.lanes||n.len<2||e.b.out.length<2||c.parking||c.junctions?.size||e.railMedian||e.railOffset||
@@ -5062,7 +5063,7 @@ const Drivers = (() => {
     // Reconsider an approaching queue at a real choice point, before
     // signalling or reserving a turn. Keep a full cycle between attempts.
     const plannedNext=c.routeEdges?.[0];
-    if(!localResourceActor(c)&&existing===c.routeEdges&&queue.size&&plannedNext&&c.goal&&!c.chosen&&!c.parking&&!c.junctions?.size&&
+    if(!localResourceActor(c)&&!initialQueueActor(c)&&existing===c.routeEdges&&queue.size&&plannedNext&&c.goal&&!c.chosen&&!c.parking&&!c.junctions?.size&&
        !c.e.round&&!plannedNext.round&&now>=(c.reviewAt||0)&&
        queueAhead(c,queue)&&
        here.out.some(q=>q!==plannedNext&&q!==c.e.twin&&legalTurn(c.e,q,c.kind))){
@@ -5570,7 +5571,141 @@ const Drivers = (() => {
     return Object.freeze({edge:e.stableId,s:a.s,chosen:Object.freeze({x:p.x,y:p.y,ang:p.ang}),
       unchosen:Object.freeze({x:q.x,y:q.y,ang:q.ang})});
   }
+  // Explicit finite queue acquisition; only the foremost source-native
+  // approach actor may consume the common corridor. The waiters are
+  // participants with their own pre-entry stop leases, not foreign omissions.
+  const INTERLOCK_INITIAL_QUEUE_ENABLED=false;
+  let initialQueue=null;
+  const initialQueueWaiter=c=>INTERLOCK_INITIAL_QUEUE_ENABLED&&initialQueue?.waiters.find(r=>r.actor===c);
+  const initialQueueActor=c=>INTERLOCK_INITIAL_QUEUE_ENABLED&&initialQueue&&(initialQueue.leader===c||!!initialQueueWaiter(c));
+  function initialQueueIdentity(q,r){
+    const c=r.actor;
+    return fleet===q.fleet&&world===q.world&&q.roadRevision===worldRoadRevision&&q.junctionRevision===junctionRevision&&fleet.includes(c)&&
+      interlockToken(c)===r.generation&&c.e===r.edge&&c.prev===r.prev&&c.next===r.next&&c.chosen&&c.kind==='taxi'&&c.lane===r.lane&&c.off===r.off&&c.prevOff===r.prevOff&&
+      c.goal===r.goal&&c.goal?.x===r.goalX&&c.goal?.y===r.goalY&&c.trip===r.trip&&Array.isArray(c.routeEdges)&&
+      c.routeEdges.length===r.suffix.length&&c.routeEdges.every((e,k)=>e===r.suffix[k])&&c.nextParkingAt===Infinity&&!itineraries.has(c)&&
+      !c.parking&&!c.change&&!c.retiring&&!c.gone&&!c.mapHold&&!c.boarding&&!c.boarders&&Number.isFinite(c.s)&&Number.isFinite(c.distance)&&
+      [c.speed,c.progressSpeed,c.distance].every(v=>Number.isFinite(v)&&v>=0)&&c.s>=r.sourceS&&c.s<=r.stop+1e-8&&Math.abs(c.distance-r.sourceDistance-(c.s-r.sourceS))<=1e-8;
+  }
+  function initialQueueRoom(c){
+    const r=initialQueueWaiter(c);if(!r)return Infinity;
+    if(!initialQueueIdentity(initialQueue,r))throw Error('controlled initial queue source drift');
+    const own=stageOwnerProgress(c);
+    if(!own||own.count)throw Error('controlled initial queue unexpected waiter ownership');
+    return Math.max(0,r.stop-c.s);
+  }
+  function initialQueuePrearm(R){
+    if(!INTERLOCK_INITIAL_QUEUE_ENABLED||initialQueue||fleet.length!==3||buses.length||junctionOwners.size||activePedestrianClaims||
+       !Array.isArray(R?.peds)||R.peds.length||!Array.isArray(R.networkTrams)||R.networkTrams.length||
+       !Array.isArray(SofiaLive.simulationRows)||SofiaLive.simulationRows.length)return false;
+    const actors=fleet.slice().sort((a,b)=>b.s-a.s),[leader,...waiters]=actors,edge=leader.e,next=leader.next;
+    if(new Set(actors).size!==3||new Set(actors.map(c=>c.id)).size!==3||actors.some(c=>typeof c.id!=='string'||!c.id)||
+       !edge||!next||edge.stableId!==BOTEV_ROAD_STAGE.prev||next.stableId!==BOTEV_ROAD_STAGE.edge||
+       actors.some(c=>c.e!==edge||c.next!==next||!c.chosen||c.kind!=='taxi'||c.lane!==0||c.nextParkingAt!==Infinity||
+         itineraries.has(c)||c.parking||c.change||c.retiring||c.gone||c.mapHold||c.boarding||c.boarders||
+         ![c.s,c.speed,c.progressSpeed,c.distance,c.off,c.prevOff].every(Number.isFinite)||c.s<0||c.s>edge.len||
+         c.speed<0||c.progressSpeed<0||c.distance<0||!c.goal||![c.goal.x,c.goal.y].every(Number.isFinite)||c.trip==null||
+         !c.prev||c.prev.b!==edge.a||!legalTurn(edge,next,c.kind)||!canLeave(next,c.kind)||
+         !Array.isArray(c.routeEdges)||c.routeEdges[0]!==next||!BOTEV_ROAD_STAGE.route.every((id,i)=>c.routeEdges[i+1]?.stableId===id)||
+         c.routeEdges.some((e,i)=>!e||!edges.includes(e)||e.closed||e.round||e.a!==(i?c.routeEdges[i-1]:edge).b)||
+         !stageOwnerProgress(c)||stageOwnerProgress(c).count))return false;
+    const plans=[];
+    for(const c of waiters){
+      const dim=VehicleGeometry.size(c.kind),v=Math.max(c.speed,c.progressSpeed),
+        from=c.s+v*v/(2*FOLLOW_BRAKE)+FOLLOW_REACTION*v+.025,limit=edge.len-dim.l;
+      if(!Number.isFinite(from)||from>=limit)return false;
+      const N=Math.ceil((limit-from)/.025);if(N>128)return false;
+      let plan=null;
+      for(let j=N;j>=0;j--){
+        const stop=j===N?limit:from+(limit-from)*j/N,line=entryStopLine(edge,next,dim.l,edge.len-stop);
+        if(!Number.isFinite(line)||line<0||edge.len-stop<Math.max(line,dim.l+(edge.b.throughMargin||0),dim.l+(edge.b.mergeSetback||0)))continue;
+        const body=interlockRoadBodyBounds(c,Math.max(c.s,stop-1e-8),stop),reach=interlockRoadBodyBounds(c,c.s,stop),pose=place({...c,s:stop});
+        if(!body||!reach||!roadClear(c.kind,pose.x,pose.y,pose.ang)||plans.some(q=>!localResourceDisjoint([q.box],[body.box,reach.box])))continue;
+        if(plans.length&&stop>=plans.at(-1).stop)continue;
+        plan={actor:c,generation:interlockToken(c),edge,prev:c.prev,next,lane:c.lane,off:c.off,prevOff:c.prevOff,goal:c.goal,goalX:c.goal.x,goalY:c.goal.y,
+          trip:c.trip,suffix:c.routeEdges.slice(),sourceS:c.s,sourceDistance:c.distance,stop,box:body.box,reach:reach.box,arrived:false};
+        break;
+      }
+      if(!plan)return false;plans.push(plan);
+    }
+    // Same-lane moving road actors retain native following/collision
+    // controls; overlapping time-independent approach envelopes are
+    // not simultaneous occupancy proof. No rail exists during this
+    // controlled prearm; exact stationary slots are checked before grant.
+    const current=actors.map(c=>interlockRoadBodyBounds(c,c.s,c.s));
+    if(current.some(r=>!r)||current.some((r,i)=>current.slice(i+1).some(b=>!localResourceDisjoint([r.box],[b.box])))||
+       plans.some((r,i)=>!localResourceDisjoint([r.box],current.slice(i+2).map(b=>b.box))))return false;
+    initialQueue={world,fleet,roadRevision:worldRoadRevision,junctionRevision,leader,leaderGeneration:interlockToken(leader),waiters:plans,offer:null,claims:new Map(),transitions:[],lastEdge:null,lastDistance:null,required:[]};
+    return true;
+  }
+  function initialQueuePost(){
+    const q=initialQueue;if(!q)return;
+    for(const r of q.waiters){
+      if(!initialQueueIdentity(q,r)||stageOwnerProgress(r.actor)?.count!==0)throw Error('controlled initial queue waiter drift');
+      const c=r.actor;
+      if(!r.arrived&&Math.abs(c.s-r.stop)<=1e-8&&c.speed<=.02&&c.progressSpeed<=.02){
+        const b=interlockRoadBodyBounds(c,c.s,c.s),p=place(c);
+        if(!b||b.box.some((v,i)=>i<2?v<r.box[i]:v>r.box[i])||!roadClear(c.kind,p.x,p.y,p.ang)||c.distance<=r.sourceDistance)
+          throw Error('controlled initial queue stationary slot invalid');
+        r.arrived=Object.freeze({s:c.s,distance:c.distance,clock});
+      }
+      if(r.arrived&&(c.s!==r.arrived.s||c.distance!==r.arrived.distance))throw Error('controlled initial queue waiter moved after ACK');
+    }
+    if(q.offer&&['road','receiver'].includes(pairedRoad?.status)){
+      const c=q.leader,k=q.route.indexOf(q.lastEdge),to=q.route.indexOf(c.e);
+      if(c.e!==q.lastEdge){
+        if(to!==k+1||q.transitions.length!==k||c.distance<=q.lastDistance)throw Error('controlled initial queue lead transition');
+        q.transitions.push(Object.freeze({occurrence:k,from:q.lastEdge.stableId,to:c.e.stableId,distance:c.distance,clock}));q.lastEdge=c.e;
+      }
+      q.lastDistance=c.distance;
+      for(const row of q.claims.values())if(row.releasedAt===null&&junctionOwners.get(row.id)?.actor!==q.leader){
+        if(q.leader.distance<row.clearAt-1e-8)throw Error('controlled initial queue premature lead owner release');row.releasedAt=q.leader.distance;
+      }
+    }
+  }
+  function initialQueueRoster(c,frame=null){
+    const q=initialQueue;
+    if(!q||q.leader!==c||fleet.length!==3||!fleet.includes(c)||interlockToken(c)!==q.leaderGeneration||
+       world!==q.world||fleet!==q.fleet||worldRoadRevision!==q.roadRevision||junctionRevision!==q.junctionRevision||
+       !q.waiters.every(r=>r.arrived&&initialQueueIdentity(q,r)&&stageOwnerProgress(r.actor)?.count===0&&
+         r.actor.s===r.arrived.s&&r.actor.distance===r.arrived.distance&&r.actor.speed<=.02&&r.actor.progressSpeed<=.02))return false;
+    if(frame&&(!frame.observationComplete||frame.counts.cars!==3||frame.rows.length!==3||
+       ![c,...q.waiters.map(r=>r.actor)].every(a=>frame.rows.some(v=>v.key==='road:'+a.id&&v.generation===interlockToken(a)))||
+       frame.counts.buses||frame.counts.peds||frame.counts.visibleRoad||frame.counts.liveRows))return false;
+    return true;
+  }
+  function initialQueueRoadOffer(R,epoch,observations){
+    const q=initialQueue,c=q?.leader;
+    if(!INTERLOCK_INITIAL_QUEUE_ENABLED||!q||q.offer||pairedRoad||!INTERLOCK_NATIVE_OFFERS_ENABLED||
+       buses.length||activePedestrianClaims||junctionOwners.size||R?.peds?.length!==0||!Array.isArray(observations)||observations.length)return null;
+    const frame=captureInterlockRoadFrame(R,epoch,observations);
+    if(!initialQueueRoster(c,frame)||frame.claims.length)return null;
+    const proof=captureInterlockRoadCorridor(c);
+    if(!proof.complete)return null;
+    const road=proof.rows.map(r=>r.box).concat(proof.moves.flatMap(m=>m.boxes)),waiters=Object.freeze(q.waiters.map(r=>r.box));
+    if(!localResourceDisjoint(road,waiters))return null;
+    const receiver=pairedReceiverPose(c,proof),anchor=roadStageIntents.get(c),roadBox=interlockRoadBodyBounds(c,c.s,c.s);
+    if(!receiver||!anchor||!roadBox||!requestNativeRoadOffers(c))return null;
+    const offer=Object.freeze({key:'road:'+c.id,generation:proof.generation,epoch,sourceClock:clock,stageBox:roadBox.box,
+      receiverBox:proof.rows.at(-1).box,receiver,proof,stopDistance:nativeRoadOfferRoute.stopDistance,queueWaiters:waiters});
+    q.route=[c.e,...c.routeEdges.slice(0,6)];q.required=proof.moves.filter((m,k)=>q.route[k].b.junction||q.route[k+1]===q.route[k].twin).map(m=>m.node);
+    q.lastEdge=c.e;q.lastDistance=c.distance;q.offer=offer;pairedRoad={actor:c,anchor,offer,status:'staged',permit:null,firstDistance:c.distance,receiverAck:null,initialQueue:true};return offer;
+  }
+  function initialQueueClaimReceipt(actor,id,record){
+    const q=initialQueue;if(!q?.offer||actor!==q.leader||pairedRoad?.status!=='road')return;
+    const k=q.route.indexOf(actor.e),m=q.offer.proof.moves[k];
+    if(!m||m.node!==id||q.claims.has(id)||!Number.isFinite(record.clearAt))throw Error('controlled initial queue duplicate/unknown lead owner');
+    q.claims.set(id,{id,occurrence:k,clearAt:record.clearAt,releasedAt:null});
+  }
+  function initialQueueLeadComplete(c){
+    const q=initialQueue;return !!q?.offer&&q.leader===c&&q.transitions.length===q.offer.proof.moves.length&&
+      q.required.every(id=>q.claims.has(id))&&[...q.claims.values()].every(r=>r.releasedAt!==null&&r.releasedAt>=r.clearAt-1e-8);
+  }
+  function initialQueueObservation(){
+    const q=initialQueue;return q?Object.freeze({leader:q.leader.id,offer:q.offer,required:Object.freeze(q.required.slice()),transitions:Object.freeze(q.transitions.slice()),waiters:Object.freeze(q.waiters.map(r=>Object.freeze({id:r.actor.id,sourceS:r.sourceS,sourceDistance:r.sourceDistance,stop:r.stop,arrived:r.arrived,box:r.box,reach:r.reach}))),claims:Object.freeze([...q.claims.values()].map(r=>Object.freeze({...r})))}):null;
+  }
   function pairedRoadOffer(R,epoch,observations){
+    if(INTERLOCK_INITIAL_QUEUE_ENABLED&&initialQueue)return initialQueueRoadOffer(R,epoch,observations);
     if(!INTERLOCK_PAIRED_ROAD_ENABLED||pairedRoad||!INTERLOCK_NATIVE_OFFERS_ENABLED||
        fleet.length!==1||buses.length||!Array.isArray(observations)||observations.length||
        !Array.isArray(R?.peds)||R.peds.length||activePedestrianClaims||junctionOwners.size)return null;
@@ -5592,6 +5727,7 @@ const Drivers = (() => {
   }
   function pairedRoadRefused(offer){
     if(pairedRoad?.offer!==offer||pairedRoad.status!=='staged')return false;
+    if(pairedRoad.initialQueue){if(initialQueue?.offer!==offer)return false;initialQueue.offer=null;}
     // No rail cap was installed. Preserve the independently native stage.
     clearNativeRoadOffers();pairedRoad=null;return true;
   }
@@ -5776,7 +5912,7 @@ const Drivers = (() => {
        c.e!==i.edge||c.prev!==i.prev||c.prevOff!==i.prevOff||c.lane!==i.lane||c.off!==i.off||
        c.s!==i.s||c.distance!==i.distance||c.kind!=='taxi'||c.parking||c.change||c.retiring||c.mapHold||
        c.gone||c.boarding||c.boarders||!Number.isFinite(c.speed)||!Number.isFinite(c.progressSpeed)||
-       c.speed<0||c.progressSpeed<0||c.speed>.02||c.progressSpeed>.02||fleet.length!==1||buses.length||activePedestrianClaims||
+       c.speed<0||c.progressSpeed<0||c.speed>.02||c.progressSpeed>.02||(x.initialQueue?!initialQueueRoster(c):fleet.length!==1)||buses.length||activePedestrianClaims||
        junctionOwners.size||!stageOwnerProgress(c)||stageOwnerProgress(c).count!==0)return false;
     const pose=place(c),body=interlockRoadBodyBounds(c,c.s,c.s),b=i.box;
     return !!body&&[pose.x,pose.y,pose.ang].every(Number.isFinite)&&
@@ -5790,6 +5926,7 @@ const Drivers = (() => {
   }
   function pairedReceiverAcquire(x,c){
     if(!pairedTravelValid(x,c)||junctionOwners.size)return false;
+    if(x.initialQueue&&!initialQueueLeadComplete(c))return false;
     if(x.status==='fan'&&!pairedFanTravelComplete(x,c))return false;
     if(x.status==='composite'){
       const t=x.composite,p=t.offer.proof;
@@ -6069,7 +6206,7 @@ const Drivers = (() => {
     const x=pairedRoad;
     // Do not alter the accepted native choice while inside a protected
     // occurrence. Native stopping, signals, room and ownership remain.
-    return !(localResourceActor(c)&&next!==c.next)&&!(INTERLOCK_FAN_TRAVEL_ENABLED&&x?.status==='fan'&&x.actor===c&&next!==c.next);
+    return !((localResourceActor(c)||initialQueueActor(c))&&next!==c.next)&&!(INTERLOCK_FAN_TRAVEL_ENABLED&&x?.status==='fan'&&x.actor===c&&next!==c.next);
   }
   function pairedFanTravelClaim(x,c,id,clearance,movement){
     if(!pairedFanTravelValid(x,c)||!c.chosen||!Number.isFinite(clearance)||clearance<0)return false;
@@ -6303,7 +6440,7 @@ const Drivers = (() => {
   function pairedRoadSubstep(R){
     const x=pairedRoad;if(!x)return;
     const c=x.actor,own=stageOwnerProgress(c);
-    if(!pairedTravelValid(x,c)||!own||fleet.length!==1||buses.length||R?.peds?.length!==0||activePedestrianClaims||
+    if(!pairedTravelValid(x,c)||!own||(x.initialQueue?!initialQueueRoster(c):fleet.length!==1)||buses.length||R?.peds?.length!==0||activePedestrianClaims||
        typeof SofiaLive==='undefined'||!Array.isArray(SofiaLive.simulationRows)||SofiaLive.simulationRows.length){x.status='fault';throw Error('controlled paired road invalidation');}
     if(x.status==='staged'){
       // Exact native private lease must authenticate the same offer.
@@ -6313,9 +6450,9 @@ const Drivers = (() => {
       if(own.count||Math.abs(c.s-x.anchor.station)>1e-8||c.speed>.02||c.progressSpeed>.02||
          !stageGeometryCurrent(c,R,x.anchor))return;
       const frame=captureInterlockRoadFrame(R,permit.epoch,SofiaLive.simulationRows);
-      if(!frame.observationComplete||frame.claims.length||frame.rows.length!==1||
-         frame.rows[0].key!==x.offer.key||frame.rows[0].generation!==x.offer.generation||
-         frame.counts.cars!==1||frame.counts.buses||frame.counts.peds||frame.counts.visibleRoad||frame.counts.liveRows||
+      if(!frame.observationComplete||frame.claims.length||(x.initialQueue?!initialQueueRoster(c,frame):
+         frame.rows.length!==1||frame.rows[0].key!==x.offer.key||frame.rows[0].generation!==x.offer.generation||frame.counts.cars!==1)||
+         frame.counts.buses||frame.counts.peds||frame.counts.visibleRoad||frame.counts.liveRows||
          JSON.stringify(pairedReceiverPose(c,x.offer.proof))!==JSON.stringify(x.offer.receiver))return;
       if(!cancelStageIntention(c,x.anchor))return;
       x.permit=permit;x.status='road';
@@ -7496,7 +7633,7 @@ const Drivers = (() => {
     c.steer=previous+(target-previous)*(1-Math.exp(-ds/.075));
   }
   function retireCar(c,reason,pose=null,blocked=null){
-    if(localResourceActor(c))throw Error('controlled local resource native retirement before release');
+    if(localResourceActor(c)||initialQueueActor(c))throw Error('controlled local resource native retirement before release');
     if(c.retiring)return;
     if(c.e?.id&&reason!=='boundaryExit')segmentCounter(c.e).blockedTrips++;
     recordRecovery(c,reason,'retired',blocked);
@@ -7514,7 +7651,7 @@ const Drivers = (() => {
     for(let i=fleet.length-1;i>=0;i--){
       const c=fleet[i];
       if(!c.retiring||carOpacity(c)>0)continue;
-      if(localResourceActor(c))throw Error('controlled local resource retired actor sweep before release');
+      if(localResourceActor(c)||initialQueueActor(c))throw Error('controlled local resource retired actor sweep before release');
       releaseJunction(c);releaseParking(c);
       fleet.splice(i,1);
     }
@@ -8235,6 +8372,7 @@ const Drivers = (() => {
         const curveRoom=railCurveRoom(c,R,midRailRoom(c,R,room));
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         if(INTERLOCK_LOCAL_RESOURCE_ENABLED)room=Math.min(room,localResourceRoom(c));
+        if(INTERLOCK_INITIAL_QUEUE_ENABLED)room=Math.min(room,initialQueueRoom(c));
         if(INTERLOCK_PAIRED_ROAD_ENABLED)room=Math.min(room,pairedRoadRoom(c));
         room=shortLinkRoom(c,remain,body,t,R,room,step);
         const beforeStageRoom=stageIntent?stageRoom(c,stageIntent):Infinity;
@@ -8313,6 +8451,7 @@ const Drivers = (() => {
         const cruise=roadSpeed(e,c.v),nextSpeed=c.next?roadSpeed(c.next,c.v):c.v;
         const limit=Math.min(cruise,Math.sqrt(nextSpeed*nextSpeed+2*FOLLOW_BRAKE*remain));
         if(INTERLOCK_LOCAL_RESOURCE_ENABLED)room=Math.min(room,localResourceRoom(c));
+        if(INTERLOCK_INITIAL_QUEUE_ENABLED)room=Math.min(room,initialQueueRoom(c));
         if(INTERLOCK_PAIRED_ROAD_ENABLED)room=Math.min(room,pairedRoadRoom(c));
         const remainingStage=stageIntent?stageRoom(c,stageIntent):Infinity;
         if(Number.isFinite(remainingStage))room=Math.min(room,remainingStage);
@@ -8525,6 +8664,7 @@ const Drivers = (() => {
         pairedReceiverPost();
       }
       if(INTERLOCK_LOCAL_RESOURCE_ENABLED)localResourceRoadPost();
+      if(INTERLOCK_INITIAL_QUEUE_ENABLED)initialQueuePost();
       skewQueue.length=0;
       updateBuses(step,R);
       recordPoseDiagnostics(R?.networkTrams,total);
@@ -12868,7 +13008,8 @@ const Drivers = (() => {
 
   return {
     build, update, seed, phase, pairedRoadOffer, pairedRoadState, pairedRoadRefused, pairedCompositeOffer, pairedRegionRoadOffer, pairedRegionRoadRefused, pairedFanTravelOffer, pairedFanTravelRefused, captureInterlockRoadFrame,
-    localResourceHandoff, localResourcePendingOffer, localResourceSource, localResourceAccept, queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    localResourceHandoff, localResourcePendingOffer, localResourceSource, localResourceAccept,
+    initialQueueRoster:frame=>initialQueueRoster(initialQueue?.leader,frame), queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },
