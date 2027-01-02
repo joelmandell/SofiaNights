@@ -3150,6 +3150,28 @@ const Drivers = (() => {
     }
     return false;
   }
+  // Preserve the exact native Botev first-junction augmentation in one
+  // source-owned function. The geometry observer below uses this same rule.
+  function augmentBotevEntryMovement(actor,node,movement){
+    if(actor.e?.sourceWayId==='936872668'&&actor.next?.sourceWayId==='442347182'&&
+       !actor.parking&&movement?.strips){
+      const a=actor.e,x=node.x-a.dy*actor.off,y=node.y+a.dx*actor.off;
+      const dim=VehicleGeometry.size(actor.kind);
+      const railSweep={x,y,ang:Math.atan2(a.dy,a.dx),halfLength:Math.hypot(dim.l,dim.w)+.565,
+        halfWidth:dim.w+.04,pad:.065};
+      movement={...movement,railTurn:true,railSweep,simOnlySweep:!(actor.stuck>=6*SIGNAL_CYCLE)};
+    }
+    return movement;
+  }
+  const BOTEV_EXIT_RAIL_EXTENSION=1.15;
+  function augmentBotevExitMovement(actor,node,movement,R){
+    if(actor.e?.sourceWayId==='904431778'&&actor.next?.sourceWayId==='287247457'&&
+       R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.dy>.8&&
+         t.y<node.y&&Math.hypot(t.x-node.x,t.y-node.y)<2.5)){
+      movement={...movement,railExtension:BOTEV_EXIT_RAIL_EXTENSION};
+    }
+    return movement;
+  }
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
@@ -3392,14 +3414,7 @@ const Drivers = (() => {
     // The shallow Botev bend stays in the outer lane alongside the
     // switch. Check the fitted corridor from the first request with
     // simulated trams. Keep the existing wider check for live fixes.
-    if(actor.e?.sourceWayId==='936872668'&&actor.next?.sourceWayId==='442347182'&&
-       !actor.parking&&movement?.strips){
-      const a=actor.e,x=node.x-a.dy*actor.off,y=node.y+a.dx*actor.off;
-      const dim=VehicleGeometry.size(actor.kind);
-      const railSweep={x,y,ang:Math.atan2(a.dy,a.dx),halfLength:Math.hypot(dim.l,dim.w)+.565,
-        halfWidth:dim.w+.04,pad:.065};
-      movement={...movement,railTurn:true,railSweep,simOnlySweep:!(actor.stuck>=6*SIGNAL_CYCLE)};
-    }
+    movement=augmentBotevEntryMovement(actor,node,movement);
     // After a missed cycle, reserve the through movement against a
     // tram held at the switch. Check its current body and hold any
     // attempted advance until the car clears. Never mutate cached strips.
@@ -3440,11 +3455,7 @@ const Drivers = (() => {
     const northTurn=actor.e?.sourceWayId==='672412404'&&actor.next?.sourceWayId==='459903185';
     // A southbound tram held at Botev needs to wait until the car's
     // rear clears the opposing curve beyond the next short link.
-    if(actor.e?.sourceWayId==='904431778'&&actor.next?.sourceWayId==='287247457'&&
-       R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.dy>.8&&
-         t.y<node.y&&Math.hypot(t.x-node.x,t.y-node.y)<2.5)){
-      movement={...movement,railExtension:1.15};
-    }
+    movement=augmentBotevExitMovement(actor,node,movement,R);
     // At Veslets the 0.23-tile link ends before the opposing trailer
     // straightens. Retain the crossing through the following lane join.
     const vesletsExit=actor.e?.sourceWayId==='1189693526'&&actor.next?.sourceWayId==='1228681005';
@@ -4378,6 +4389,7 @@ const Drivers = (() => {
     return dot<.45&&(ao*bo<=0||Math.max(Math.abs(ao),Math.abs(bo))>=.15)||
       kind==='van'&&(dot<.35||Math.abs(ao-bo)>.04&&dot<.95);
   }
+  const fittedRoadCurveControls=new WeakMap();
   function fitShortTurn(a,b,ao,bo,kind,ka,kb,span=0){
     // Use up to half of each link independently, so two consecutive
     // curves can meet at the lane centre without requiring advance
@@ -4413,7 +4425,11 @@ const Drivers = (() => {
       const dy=u*u*(y1-y0)+2*t*u*(y2-y1)+t*t*(y3-y2);
       return {x,y,ang:Math.atan2(dy,dx)};
     }
-    return measureShortTurn(a,b,kind,entry,exit,pose,compact);
+    const fitted=measureShortTurn(a,b,kind,entry,exit,pose,compact);
+    if(fitted)fittedRoadCurveControls.set(fitted,Object.freeze({entry,exit,acrossTrack:!!acrossTrack,
+      origin:Object.freeze([a.b.x,a.b.y]),
+      controls:Object.freeze([[x0,y0],[x1,y1],[x2,y2],[x3,y3]].map(Object.freeze))}));
+    return fitted;
   }
   function measureShortTurn(a,b,kind,entry,exit,pose,compact){
     // Convert physical speed and angular velocity into bounds on
@@ -5286,6 +5302,180 @@ const Drivers = (() => {
   // straight receiver interior for this already-committed taxi route.
   // It is neither a route clearance nor a reservation, and may be stale
   // after any actor advances. No speculative pose or owner mutation.
+
+  // Outward interval arithmetic over the exact native fitted control
+  // coefficients. The bound includes all possible normal/fallback poses,
+  // not proof of pavement continuity or dynamic traffic clearance.
+  function interlockRoadBodyBounds(state,lo,hi){
+    const e=state?.e,kind=state?.kind;
+    if(!e||kind!=='taxi'||state.lane!==0||state.parking||state.change||state.retiring||state.mapHold||state.gone||state.boarding||state.boarders||
+       [e,state.prev,state.next].some(q=>q&&(q.closed||q.round||q.custom||!q.road||StreetGeometry.underground(q.road)))||
+       ![lo,hi,state.off,e.len,e.dx,e.dy,e.a.x,e.a.y].every(Number.isFinite)||lo<0||hi<lo||hi>e.len||
+       ['255117119','96399109'].includes(e.sourceWayId)||easternFork(state.prev,e)||dondukovTurn(state.prev,e))
+      return null;
+    if(state.prev&&(!Number.isFinite(state.prevOff)||state.prev.b!==e.a)||state.next&&state.next.a!==e.b)return null;
+    const dv=new DataView(new ArrayBuffer(8)),finite=Number.isFinite;
+    function adjacent(x,d){
+      if(!finite(x))throw Error('nonfinite');
+      if(x===0)return d*Number.MIN_VALUE;
+      dv.setFloat64(0,x);let b=dv.getBigUint64(0);b+=(x>0)===(d>0)?1n:-1n;
+      dv.setBigUint64(0,b);const q=dv.getFloat64(0);if(!finite(q))throw Error('overflow');return q;
+    }
+    const I=x=>[x,x],O=(l,h)=>[adjacent(l,-1),adjacent(h,1)],
+      add=(x,y)=>O(x[0]+y[0],x[1]+y[1]),sub=(x,y)=>O(x[0]-y[1],x[1]-y[0]);
+    const mul=(x,y)=>{const a=[x[0]*y[0],x[0]*y[1],x[1]*y[0],x[1]*y[1]];return O(Math.min(...a),Math.max(...a));};
+    const div=(x,y)=>{if(y[0]<=0&&y[1]>=0)throw Error('division-domain');return mul(x,O(1/y[1],1/y[0]));};
+    const union=(a,b)=>a?[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])]:b;
+    try{
+      const dim=VehicleGeometry.size(kind),radius=adjacent(Math.hypot(dim.l+.03,dim.w+.03)+1e-8,1);
+      if(![dim.l,dim.w,radius].every(finite)||dim.l<=0||dim.w<=0)return null;
+      let center=null,branches=new Set();
+      const push=(x,y)=>{center=union(center,[x[0],y[0],x[1],y[1]]);};
+      const along=[lo,hi],normal=[-e.dy*state.off,e.dx*state.off],blend=turnBlend(e,kind),offsets=[normal,[0,0]];
+      if(!finite(blend)||blend<=0)return null;
+      if(state.prev&&lo<blend){const j=laneJoin(state.prev,state.prevOff,e,state.off);offsets.push([j.x,j.y]);}
+      const outgoing=state.next?laneOffset(state.next,state.lane,kind).off:null;
+      if(state.next&&e.len-hi<blend){const j=laneJoin(e,state.off,state.next,outgoing);offsets.push([j.x,j.y]);}
+      const x=add(I(e.a.x),mul(I(e.dx),along)),y=add(I(e.a.y),mul(I(e.dy),along));
+      for(const q of offsets){if(!q.every(v=>finite(v)&&Math.abs(v)<=GRID*4))return null;push(add(x,O(q[0],q[0])),add(y,O(q[1],q[1])));}
+      branches.add('lane-and-fallback-hull');
+      // Interval de Casteljau on a single interval parameter. This is
+      // conservative even when weights are correlated, not sampled.
+      const bezier=(controls,param,origin)=>{
+        if(!param.every(finite)||param[0]<-1e-10||param[1]>1+1e-10||controls.some(q=>!q.every(v=>finite(v)&&Math.abs(v)<=GRID*4)))throw Error('curve-domain');
+        const t=param,u=sub(I(1),t);
+        const evalAxis=k=>{
+          let q=controls.map(p=>I(p[k]));
+          while(q.length>1)q=q.slice(0,-1).map((v,j)=>add(mul(u,v),mul(t,q[j+1])));
+          return add(I(origin[k]),q[0]);
+        };
+        push(evalAxis(0),evalAxis(1));
+      };
+      const corner=(a,b,ao,bo,from,to,approach)=>{
+        if(!a||!b)return;
+        // Each native corner call uses one side of the junction. The
+        // interval-distance form also handles a straddling domain.
+        const near=from<=0&&to>=0?0:Math.min(Math.abs(from),Math.abs(to));
+        if(near<BOTEV_TRAILER_SPAN){
+          const span=offsetTurnSpan(a,b,ao,bo,kind);
+          if(span){
+            const d0=Math.max(from,-BOTEV_TRAILER_SPAN,-span),d1=Math.min(to,BOTEV_TRAILER_SPAN,span);
+            if(d0<=d1){
+              if(aksakovTurn(a,b)||dondukovTurn(a,b)||byaloTurn(a,b))throw Error('special-offset');
+              const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo,cross=a.dx*b.dy-a.dy*b.dx;
+              const d=((bx-ax)*b.dy-(by-ay)*b.dx)/cross;
+              if(![d,span].every(finite)||span<=0)throw Error('offset-domain');
+              const controls=[[ax-span*a.dx,ay-span*a.dy],[ax+a.dx*d,ay+a.dy*d],[bx+span*b.dx,by+span*b.dy]];
+              bezier(controls,div(add([d0,d1],I(span)),I(span+span)),[a.b.x,a.b.y]);
+              branches.add('quadratic-offset');
+            }
+          }
+        }
+        if(near<MAX_TURN_SPAN){
+          const curve=shortTurn(a,b,ao,bo,kind);
+          if(curve&&(approach?to>-curve.entry:from<curve.exit)){
+            const c=fittedRoadCurveControls.get(curve);
+            if(!c||c.entry!==curve.entry||c.exit!==curve.exit||c.origin[0]!==a.b.x||c.origin[1]!==a.b.y)throw Error('unknown-fitted-curve');
+            const z0=Math.max(from,-c.entry),z1=Math.min(to,c.exit);
+            if(z1<z0||!(c.entry>0&&c.exit>0))throw Error('fit-domain');
+            let f=div(add([z0,z1],I(c.entry)),I(c.entry+c.exit));
+            if(c.acrossTrack)f=mul(f,add(I(.18),mul(I(.82),mul(f,f))));
+            bezier(c.controls,f,c.origin);branches.add('fitted-cubic');
+          }
+        }
+      };
+      if(state.prev)corner(state.prev,e,state.prevOff,state.off,lo,hi,false);
+      if(state.next)corner(e,state.next,state.off,outgoing,lo-e.len,hi-e.len,true);
+      if(!center||!center.every(finite))return null;
+      // Floating evaluation of the native direct Bernstein polynomial
+      // differs from de Casteljau. Add explicit conservative roundoff
+      // margin for this bounded local map and finite coefficients.
+      const pad=1e-8;
+      if(center.some(v=>Math.abs(v)>GRID*4))return null;
+      center=[adjacent(center[0]-pad,-1),adjacent(center[1]-pad,-1),adjacent(center[2]+pad,1),adjacent(center[3]+pad,1)];
+      const box=Object.freeze([adjacent(center[0]-radius-pad,-1),adjacent(center[1]-radius-pad,-1),
+        adjacent(center[2]+radius+pad,1),adjacent(center[3]+radius+pad,1)]);
+      return Object.freeze({center:Object.freeze(center),box,branches:Object.freeze([...branches])});
+    }catch{return null;}
+  }
+  function interlockMovementBundle(a){
+    // Use native movement shape builder; caches may populate with exact
+    // deterministic geometry, never alter actual claims or route state.
+    let m=vehicleMovement(a,a.e.b,null);
+    if(!m)return null;
+    m=augmentBotevEntryMovement(a,a.e.b,m);
+    if(Object.keys(m).some(k=>!['radius','segments','strips','railTurn','railSweep','simOnlySweep','railApproach','turnExit','railExtension'].includes(k))||
+       !Number.isFinite(m.radius)||m.radius<=0||!Array.isArray(m.segments)||m.segments.length!==2||
+       !Array.isArray(m.strips)||m.strips.length!==2)return null;
+    const rect=p=>{
+      if(!p||![p.x,p.y,p.ang,p.halfLength,p.halfWidth,p.pad].every(Number.isFinite)||p.halfLength<0||p.halfWidth<0||p.pad<0)return null;
+      const l=p.halfLength+p.pad,w=p.halfWidth+p.pad,x=Math.abs(Math.cos(p.ang))*l+Math.abs(Math.sin(p.ang))*w,
+        y=Math.abs(Math.sin(p.ang))*l+Math.abs(Math.cos(p.ang))*w;
+      return [p.x-x-1e-8,p.y-y-1e-8,p.x+x+1e-8,p.y+y+1e-8];
+    };
+    const boxes=[];
+    for(let n=0;n<2;n++){
+      const seg=m.segments[n],strip=m.strips[n];
+      if(!Array.isArray(seg)||seg.length!==2||seg.some(p=>![p.x,p.y].every(Number.isFinite)))return null;
+      if(strip===null)boxes.push([Math.min(...seg.map(p=>p.x))-m.radius-1e-8,Math.min(...seg.map(p=>p.y))-m.radius-1e-8,
+        Math.max(...seg.map(p=>p.x))+m.radius+1e-8,Math.max(...seg.map(p=>p.y))+m.radius+1e-8]);
+      else {const b=rect(strip);if(!b)return null;boxes.push(b);}
+    }
+    if(m.railSweep){const b=rect(m.railSweep);if(!b)return null;boxes.push(b);}
+    const freezeRect=p=>p&&Object.freeze({...p});
+    const movement=Object.freeze({...m,segments:Object.freeze(m.segments.map(seg=>Object.freeze(seg.map(freezeRect)))),
+      strips:Object.freeze(m.strips.map(freezeRect)),...(m.railSweep?{railSweep:freezeRect(m.railSweep)}:{})});
+    // This scalar extends measured native ownership, not the shape AABB.
+    // A coordinator must retain the full road corridor until actual
+    // measured ownership and physical rear clearance, not release on it.
+    const ext=a.e.sourceWayId==='904431778'&&a.next.sourceWayId==='287247457'?Math.max(m.railExtension||0,BOTEV_EXIT_RAIL_EXTENSION):m.railExtension||0;
+    return Object.freeze({movement,boxes:Object.freeze(boxes.map(Object.freeze)),maximumRailExtension:ext,extensionIsOwnershipDistance:true});
+  }
+  function captureInterlockRoadCorridor(c){
+    const fail=reason=>Object.freeze({complete:false,reason,clearanceProven:false,admissionSupported:false});
+    if(!ROAD_STAGE_INTENT_ENABLED||!fleet.includes(c))return fail('actor-unavailable');
+    const i=roadStageIntents.get(c),own=stageOwnerProgress(c);
+    if(!i||!stageIdentityCurrent(c,i)||!i.geometryKnown||!own||own.count||Math.abs(c.s-i.station)>1e-8||
+       ![c.speed,c.progressSpeed].every(v=>Number.isFinite(v)&&v>=0&&v<=.02))return fail('stage-not-stationary-and-claim-free');
+    const rows=[],moves=[],route=[c.e,...c.routeEdges.slice(0,7)];
+    let a={...c},total=0,required=0,receiver=null;
+    for(let n=0;n<7;n++){
+      const e=route[n],next=route[n+1],end=n===6?2.9:e?.len;
+      if(!e||!Number.isFinite(end)||a.e!==e||!next||next.a!==e.b||!legalTurn(e,next,c.kind)||end<a.s||end>e.len)return fail('route-geometry');
+      a.next=next;a.chosen=true;
+      const length=end-a.s,N=Math.max(1,Math.ceil(length/.05));
+      if(rows.length+N>256||total+length>12)return fail('route-bound');
+      for(let j=0;j<N;j++){
+        const lo=a.s+length*j/N,hi=j===N-1?end:a.s+length*(j+1)/N;
+        const chosen=interlockRoadBodyBounds(a,lo,hi),unchosen=n?interlockRoadBodyBounds({...a,next:null,chosen:false},lo,hi):chosen;
+        if(!chosen||!unchosen)return fail('continuous-road-branch-unknown:'+e.stableId);
+        const box=Object.freeze([Math.min(chosen.box[0],unchosen.box[0]),Math.min(chosen.box[1],unchosen.box[1]),
+          Math.max(chosen.box[2],unchosen.box[2]),Math.max(chosen.box[3],unchosen.box[3])]);
+        rows.push(Object.freeze({edge:e.stableId,lo,hi,box,chosen,unchosen}));
+      }
+      if(n<6){
+        const m=interlockMovementBundle(a);
+        if(!m)return fail('native-movement-unknown:'+e.stableId);
+        const dim=VehicleGeometry.size(c.kind),margin=Math.max(e.b.throughMargin||0,e.sourceWayId==='630209977'?.25:.22);
+        const threshold=total+e.len-a.s+dim.l+margin+m.maximumRailExtension;
+        if(!Number.isFinite(threshold))return fail('native-threshold-unknown');
+        required=Math.max(required,threshold);
+        moves.push(Object.freeze({edge:e.stableId,next:next.stableId,node:junctionId(e.b),threshold,...m}));
+      }else{
+        const stop=Math.max(entryStopLine(e,next,VehicleGeometry.size(c.kind).l,e.len-end),VehicleGeometry.size(c.kind).l+(e.b.throughMargin||0));
+        if(!Number.isFinite(stop)||end>e.len-stop||total+length<required+.025)return fail('receiver-too-short');
+        receiver=Object.freeze({edge:e.stableId,s:end,station:total+length,staticStop:stop});
+      }
+      total+=length;
+      const l=laneOffset(next,a.lane,a.kind);
+      if(!l||!Number.isInteger(l.idx)||!Number.isFinite(l.off))return fail('route-lane-unknown');
+      a={...a,e:next,prev:e,prevOff:a.off,lane:l.idx,off:l.off,s:0,next:null,chosen:false};
+    }
+    return Object.freeze({complete:true,reason:null,actorId:c.id,generation:interlockToken(c),clock,worldRoadRevision,junctionRevision,
+      rows:Object.freeze(rows),moves:Object.freeze(moves),receiver,maximumNominalClaimThreshold:required,
+      knownRouteOnly:true,pavementContinuousProven:false,clearanceProven:false,admissionSupported:false});
+  }
+
   function captureInterlockReceiverSlots(stamp,rows,claims,unknown){
     if(!ROAD_STAGE_INTENT_ENABLED)return Object.freeze([]);
     if(fleet.length>2048)return Object.freeze([Object.freeze({status:'unknown',reason:'receiver-candidate-bound',storageCurrent:null,admissionSupported:false})]);
