@@ -5282,6 +5282,86 @@ const Drivers = (() => {
     if(token===undefined){token=++interlockIdentitySerial;interlockIdentity.set(a,token);}
     return token;
   }
+  // Current storage observation only. The geometry is the exact native
+  // straight receiver interior for this already-committed taxi route.
+  // It is neither a route clearance nor a reservation, and may be stale
+  // after any actor advances. No speculative pose or owner mutation.
+  function captureInterlockReceiverSlots(stamp,rows,claims,unknown){
+    if(!ROAD_STAGE_INTENT_ENABLED)return Object.freeze([]);
+    if(fleet.length>2048)return Object.freeze([Object.freeze({status:'unknown',reason:'receiver-candidate-bound',storageCurrent:null,admissionSupported:false})]);
+    const staged=fleet.filter(c=>roadStageIntents.has(c));
+    const result=[];
+    if(staged.length>16)return Object.freeze([{status:'unknown',reason:'receiver-candidate-bound',storageCurrent:null,admissionSupported:false}].map(Object.freeze));
+    for(const c of staged){
+      const i=roadStageIntents.get(c),key='road:'+c.id;
+      const base={...stamp,key,generation:interlockToken(c),scope:'current-indexed-road-storage',receiver:null,blockers:Object.freeze([]),
+        storageCurrent:null,rearClearProven:false,railClearProven:false,futureCapacityGuaranteed:false,admissionSupported:false};
+      const fail=reason=>result.push(Object.freeze({...base,status:'unknown',reason}));
+      if(unknown.length){fail('road-observation-incomplete');continue;}
+      const own=stageOwnerProgress(c);
+      if(!stageIdentityCurrent(c,i)||!i.geometryKnown||!own||own.count||Math.abs(c.s-i.station)>1e-8||
+         ![c.speed,c.progressSpeed].every(v=>Number.isFinite(v)&&v>=0&&v<=.02)){fail('stage-not-stationary-and-claim-free');continue;}
+      const stage=rows.find(q=>q.key===key&&q.generation===base.generation&&q.pose);
+      if(!stage||Math.hypot(stage.pose.x-BOTEV_ROAD_STAGE.x,stage.pose.y-BOTEV_ROAD_STAGE.y)>1e-8||
+         Math.abs(stage.pose.ang-BOTEV_ROAD_STAGE.ang)>1e-8){fail('stage-index-unavailable');continue;}
+      let lane=c.lane,off=c.off,prev=c.e,prevOff=off,valid=true;
+      for(let n=0;n<6;n++){
+        const e=c.routeEdges[n];
+        if(!e||!e.a||!e.b||e.a!==prev.b){valid=false;break;}
+        const l=laneOffset(e,lane,c.kind);
+        if(!l||!Number.isInteger(l.idx)||!Number.isFinite(l.off)||e.a!==prev.b||!legalTurn(prev,e,c.kind)){
+          valid=false;break;
+        }
+        lane=l.idx;prevOff=off;off=l.off;prev=e;
+      }
+      const e=c.routeEdges[5],incoming=c.routeEdges[4],next=c.routeEdges[6],s=2.688;
+      const dim=VehicleGeometry.size(c.kind);
+      if(!valid||!e||!incoming||!next||prev!==e||e.sourceWayId!=='1054414078'||incoming?.sourceWayId!=='630209981'||next?.sourceWayId!=='22878513'||
+         e.closed||e.round||!legalTurn(e,next,c.kind)||[e,incoming,next].some(q=>!q.road||StreetGeometry.underground(q.road))||
+         ![e.len,e.dx,e.dy,e.a.x,e.a.y,off,prevOff,dim.l,dim.w].every(Number.isFinite)||
+         dim.l<=0||dim.w<=0||lane!==0||s<=MAX_TURN_SPAN||e.len-s<=MAX_TURN_SPAN||s<=turnBlend(e,c.kind)||e.len-s<=turnBlend(e,c.kind)){
+        fail('receiver-geometry-unsupported');continue;
+      }
+      const p=Object.freeze({x:e.a.x+e.dx*s-e.dy*off,y:e.a.y+e.dy*s+e.dx*off,ang:Math.atan2(e.dy,e.dx),underground:false});
+      // Exact primary pose of place() on this source branch; refuse if
+      // native roadClear would switch to a different fallback offset.
+      if(!roadClear(c.kind,p.x,p.y,p.ang)){fail('receiver-primary-pose-offroad');continue;}
+      const stop=Math.max(entryStopLine(e,next,dim.l,e.len-s),dim.l+(e.b.throughMargin||0));
+      if(!Number.isFinite(stop)||stop<0||s>e.len-stop){fail('receiver-stop-line');continue;}
+      const receiver=Object.freeze({edge:e.stableId,lane,off,s,pose:p,halfLength:dim.l+GAP,halfWidth:dim.w,
+        nativeStaticStop:stop,stationarySlotOnly:true,nativeRoadPoseAccepted:true});
+      const blockers=[],unresolved=[];
+      for(const row of rows){
+        if(row.key===key)continue;
+        if(row.kind==='pedestrian'){
+          // No native pedestrian motion/occupancy proof at this layer.
+          unresolved.push(row.key);continue;
+        }
+        if(row.key.startsWith('live-road:')){unresolved.push(row.key);continue;}
+        // A raw hidden bus is not a current indexed physical body, but
+        // can activate later. Future storage is explicitly never asserted.
+        if(row.key.startsWith('bus:')&&!row.visible){if(row.expectedVisible!==false)unresolved.push(row.key);continue;}
+        const kind=row.indexedBodyKind??row.kind;
+        if(!['sedan','hatch','taxi','police','van','semi','bus','trolleybus'].includes(kind)||!row.pose){unresolved.push(row.key);continue;}
+        const q=VehicleGeometry.size(kind);
+        if(![q.l,q.w,row.pose.x,row.pose.y,row.pose.ang].every(Number.isFinite)||q.l<=0||q.w<=0){unresolved.push(row.key);continue;}
+        // Native SAT with both true body projections and a following
+        // margin on the receiving taxi's longitudinal axis.
+        // Deliberately conservative across layers: no underground exemption here.
+        if(VehicleGeometry.boxesOverlap({l:receiver.halfLength,w:receiver.halfWidth},p,q,row.pose,.006))blockers.push(row.key);
+      }
+      // A claim nearby is not physical occupancy, but its movement could
+      // cross this slot; no claim clearance or future capacity is issued.
+      const nativeClaims=Object.freeze(claims.filter(q=>q.actor!==key).map(q=>q.key).sort(interlockOrder));
+      result.push(Object.freeze({...base,receiver,blockers:Object.freeze(blockers.sort(interlockOrder)),
+        unresolved:Object.freeze(unresolved.sort(interlockOrder)),nativeClaims,
+        status:blockers.length?'occupied':unresolved.length?'unknown':'current-clear',
+        reason:blockers.length?'indexed-body':unresolved.length?'unresolved-participant':null,
+        storageCurrent:blockers.length?false:unresolved.length?null:true}));
+    }
+    return Object.freeze(result);
+  }
+
   function captureInterlockRoadFrame(R,epoch,liveObservationRows){
     const unknown=[],unsupported=[],rows=[],claims=[],seen=new Set(),actors=new Map();
     const counts={cars:fleet.length,buses:buses.length,peds:Array.isArray(R?.peds)?R.peds.length:null,
@@ -5289,7 +5369,7 @@ const Drivers = (() => {
     const stamp={epoch,roadClock:clock,worldRoadRevision,junctionRevision,worldGeneration:interlockToken(world),fleetGeneration:interlockToken(fleet)};
     const out=()=>Object.freeze({...stamp,counts:Object.freeze(counts),rows:Object.freeze(rows.sort((a,b)=>interlockOrder(a.key,b.key))),
       claims:Object.freeze(claims.sort((a,b)=>interlockOrder(a.key,b.key))),unknown:Object.freeze([...new Set(unknown)].sort(interlockOrder)),unsupported:Object.freeze([...new Set(unsupported)].sort(interlockOrder)),
-      observationComplete:unknown.length===0,clearanceProven:false,admissionSupported:false});
+      receiverSlots:captureInterlockReceiverSlots(stamp,rows,claims,unknown),observationComplete:unknown.length===0,clearanceProven:false,admissionSupported:false});
     if(!Number.isSafeInteger(epoch)||epoch<1||!Number.isFinite(clock)||!R||R.g!==world||!Array.isArray(R.peds)||!Array.isArray(R.cars)){
       unknown.push('road-world-or-renderer-unavailable');return out();
     }
@@ -5323,17 +5403,34 @@ const Drivers = (() => {
       const id=q.actor.id;if(typeof id!=='string'){unknown.push('indexed-road-id-unknown');continue;}
       const list=visibleById.get(id)??[];list.push(q);visibleById.set(id,list);
     }
+    // Native bus construction has no source field. Membership of the raw
+    // service fleet and its registered servicePath establishes provenance;
+    // current return paths and lifecycle remain separate from that identity.
+    const rawServices=new Set(busRoutes??[]);
+    const busIds=new Set(buses.map(b=>b.id));
+    const represented=Array.isArray(liveObservationRows)?representedBusServices(liveRoadTransit(liveObservationRows)):null;
     for(const b of buses){
       const key='bus:'+b.id,exact=vehicleIndex.get(b),matches=visibleById.get(b.id)??[];
-      const visible=!!exact||matches.length===1;
-      const indexed=exact??(matches.length===1?matches[0]:null);
-      add(b,key,b.kind,indexed?.p??null,{source:b.source??null,visible,poseRequired:visible,poseFromClone:!exact&&!!indexed,retiring:!!b.retired,
+      const indexed=exact??(matches.length===1?matches[0]:null),visible=!!indexed;
+      const nativeSource=(b.source==null||b.source==='sim')&&typeof b.id==='string'&&b.id.startsWith('sim:')&&
+        ['bus','trolleybus'].includes(b.kind)&&rawServices.has(b.servicePath);
+      const shouldIndex=represented===null?null:!!((!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&
+        (!(b.layover>0)||b.terminalHold)&&!represented.has(b.id));
+      const direct=!!exact&&exact.actor===b&&exact.kind==='bus';
+      const clone=!!indexed&&!exact&&indexed.kind==='bus'&&indexed.actor.r===b.r&&indexed.actor.servicePath===b.servicePath&&
+        indexed.actor.s===b.s&&indexed.actor.dir===b.dir&&indexed.actor.source!=='live'&&indexed.actor.source!=='stale';
+      add(b,key,b.kind,indexed?.p??null,{source:nativeSource?'sim':b.source??null,rawSource:b.source??null,
+        nativeService:nativeSource,visible,expectedVisible:shouldIndex,poseRequired:visible,poseFromClone:clone,indexedBodyKind:visible?indexed.kind:null,
+        retiring:!!b.retired,finishing:!!b.finishing,represented:represented?.has(b.id)??null,
         layover:(b.layover??0)>0,fade:!!(b.fadeRemaining||b.fadeInRemaining),transitionBlocked:!!b.transitionBlocked,
-        terminalHold:!!b.terminalHold,turning:!!b.turning,boarding:!!b.boarding,s:Number.isFinite(b.s)?b.s:null,dir:[1,-1].includes(b.dir)?b.dir:null,measuredDistance:Number.isFinite(b.distance)?b.distance:null});
-      if(typeof b.id!=='string'||!b.r||!Number.isFinite(b.s)||matches.length>1)unknown.push('bus-source-or-index:'+key);
-      if(!visible||!exact||b.retired||b.layover>0||b.transitionBlocked||b.turning||b.source!=='sim')unsupported.push('bus-lifecycle-or-source:'+key);
+        terminalHold:!!b.terminalHold,turning:!!b.turning,boarding:!!(b.boarding||b.boarders?.length),
+        waiting:(b.wait??0)>0,pendingReturn:!!b.pendingReturn,registeredCurrentPath:rawServices.has(b.r),
+        s:Number.isFinite(b.s)?b.s:null,dir:[1,-1].includes(b.dir)?b.dir:null,measuredDistance:Number.isFinite(b.distance)?b.distance:null});
+      if(!nativeSource||!b.r||!Number.isFinite(b.s)||![1,-1].includes(b.dir)||matches.length>1||
+         visible!==shouldIndex||visible&&!direct&&!clone)unknown.push('bus-source-or-index:'+key);
+      if(!nativeSource||!direct||b.retired||b.finishing||b.layover>0||b.transitionBlocked||b.turning||b.fadeRemaining||b.fadeInRemaining||
+         b.terminalHold||b.pendingReturn||b.boarding||b.boarders?.length||b.wait>0||!rawServices.has(b.r))unsupported.push('bus-lifecycle-or-source:'+key);
     }
-    const busIds=new Set(buses.map(b=>b.id));
     if(indexedRoad.some(q=>!busIds.has(q.actor.id)&&!['live','stale'].includes(q.actor.source)))unknown.push('indexed-road-unbound');
     // Anonymous pedestrians cannot establish stable cross-frame identity; retain bounded observations, mark incomplete.
     let anonymous=0;
