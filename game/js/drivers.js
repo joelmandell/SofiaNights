@@ -2837,6 +2837,7 @@ const Drivers = (() => {
     const record={actor,node:{x:node.x,y:node.y,underground:!!node.underground},movement:movement||held?.movement||null,until:clock+1.5,clearAt,pedestrian:!!held?.pedestrian};
     if(held)unindexClaim(id,held);junctionOwners.set(id,record);indexClaim(id,record);
     (actor.junctions??=new Set()).add(id);
+    if(INTERLOCK_FAN_TRAVEL_ENABLED)pairedFanClaimReceipt(actor,id,record);
     if(INTERLOCK_NATIVE_OFFERS_ENABLED)nativeRoadClaimObservation(actor,id,clearance,false);
     return true;
   }
@@ -4686,6 +4687,7 @@ const Drivers = (() => {
        c.junctions?.has(junctionId(e.b))||!legalTurn(e,next,c.kind)||
        !canLeave(next,c.kind)||!sameCarPose(place(c),place({...c,next})))return false;
     if((e.b.junction||next===e.twin)&&e.len-c.s<entryStopLine(e,next,VehicleGeometry.size(c.kind).l)-1e-6)return false;
+    if(INTERLOCK_FAN_TRAVEL_ENABLED&&!pairedFanOptionalRetarget(c,next))return false;
     c.next=next;c.routeEdges=plan;
     c.turn=Math.sign(e.dx*next.dy-e.dy*next.dx);
     recordRecovery(c,reason,'rerouted',blocked);
@@ -5760,8 +5762,8 @@ const Drivers = (() => {
     x.receiverLease=null;x.receiverAck=null;x.compositePending=null;x.status='composite';return true;
   }
   function pairedTravelValid(x,c){return x.status==='receiver'?pairedReceiverCurrent(x,c):
-    x.status==='composite'?pairedCompositeValid(x,c):nativeRoadOfferValid(c);}
-  function pairedTravelStop(x){return x.status==='composite'?x.composite.offer.stopDistance:x.offer.stopDistance;}
+    x.status==='fan'?pairedFanTravelValid(x,c):x.status==='composite'?pairedCompositeValid(x,c):nativeRoadOfferValid(c);}
+  function pairedTravelStop(x){return x.status==='fan'?x.fanTravel.sourceLease.distance+Math.min(...x.fanTravel.viable.map(p=>p.total)):x.status==='composite'?x.composite.offer.stopDistance:x.offer.stopDistance;}
   function pairedTravelProof(x){return x.status==='composite'?x.composite.offer.proof:x.offer.proof;}
   function pairedReceiverCurrent(x,c=x?.actor){
     const i=x?.receiverLease;
@@ -5785,6 +5787,7 @@ const Drivers = (() => {
   }
   function pairedReceiverAcquire(x,c){
     if(!pairedTravelValid(x,c)||junctionOwners.size)return false;
+    if(x.status==='fan'&&!pairedFanTravelComplete(x,c))return false;
     if(x.status==='composite'){
       const t=x.composite,p=t.offer.proof;
       if(!pairedCompositeEndpointContains(p,c.s)||!t.selectedSecond||t.transitions.length!==2||!p.moves.filter(m=>m.required).every(m=>t.claims.has(m.node))||
@@ -5792,7 +5795,7 @@ const Drivers = (() => {
     }
     const pose=place(c),body=interlockRoadBodyBounds(c,c.s,c.s);
     if(!body||![pose.x,pose.y,pose.ang].every(Number.isFinite)||!roadClear(c.kind,pose.x,pose.y,pose.ang))return false;
-    const b=x.status==='composite'?x.composite.offer.proof.receiver:x.offer.receiverBox;
+    const b=x.status==='fan'?x.fanTravel.chosenPath.receiver:x.status==='composite'?x.composite.offer.proof.receiver:x.offer.receiverBox;
     if(body.box[0]<b[0]||body.box[1]<b[1]||body.box[2]>b[2]||body.box[3]>b[3])return false;
     // Source-owned immutable stationary lease, independent of the now
     // consumed travel route. No new direction/route grants are possible.
@@ -5802,7 +5805,7 @@ const Drivers = (() => {
       pose:Object.freeze({x:pose.x,y:pose.y,ang:pose.ang}),box:b});
     if(!pairedReceiverCurrent(x,c)){x.receiverLease=null;return false;}
     x.receiverAck=Object.freeze({distance:c.distance,edge:c.e.stableId,s:c.s,box:b,clock,pose:x.receiverLease.pose,
-      next:c.next?.stableId??null,travelAck:nativeRoadOfferLast,composite:!!x.composite});
+      next:c.next?.stableId??null,travelAck:nativeRoadOfferLast,composite:x.status!=='fan'&&!!x.composite,fan:x.status==='fan'});
     x.status='receiver';clearNativeRoadOffers();return true;
   }
   function pairedReceiverPost(){
@@ -5987,13 +5990,132 @@ const Drivers = (() => {
     const x=pairedRoad,r=x?.fanLockObservation,i=fanLockSources.get(offer);
     return i?.actor===c&&r?.offer===offer&&i.sourceLease===x.receiverLease&&i.world===world&&i.fleet===fleet?r:null;
   }
+  const INTERLOCK_FAN_TRAVEL_ENABLED=false;
+  function pairedFanTravelOffer(){
+    const x=pairedRoad,c=x?.actor;
+    if(!INTERLOCK_FAN_TRAVEL_ENABLED||x?.status!=='receiver'||x.fanTravel)return null;
+    const mode=pairedFanMode(c),family=mode&&pairedFanGeometry(c,mode);
+    return family&&pairedFanLockOffer(c,family);
+  }
+  function pairedFanTravelRefused(offer){
+    const x=pairedRoad;
+    if(x?.status!=='receiver'||x.fanLockPending!==offer||x.receiverAck!==offer.source||!pairedReceiverCurrent(x))return false;
+    x.fanLockPending=null;return true;
+  }
+  function pairedFanTravelAccept(x,R,offer){
+    const c=x.actor,i=fanLockSources.get(offer),r=x.fanLockObservation,epoch=Trams.pairedFanTravelEpoch(offer);
+    if(!INTERLOCK_FAN_TRAVEL_ENABLED||!i||r?.offer!==offer||!r.acceptedSource||r.acceptedClock!==clock||
+       !Number.isInteger(epoch)||!pairedReceiverCurrent(x,c)||i.sourceLease!==x.receiverLease||
+       x.receiverAck!==offer.source||!Trams.pairedFanTravelPermission(offer,R.networkTrams))return false;
+    const frame=captureInterlockRoadFrame(R,epoch,SofiaLive.simulationRows);
+    if(!frame.observationComplete||frame.rows.length!==1||frame.rows[0].generation!==offer.generation||frame.claims.length||
+       frame.counts.cars!==1||frame.counts.buses||frame.counts.peds||frame.counts.visibleRoad||frame.counts.liveRows)return false;
+    x.fanTravel={offer,source:i,sourceLease:x.receiverLease,viable:offer.family.paths.slice(),chosenPath:null,
+      claims:new Map(),transitions:[],lastEdge:c.e,lastDistance:c.distance,choices:[]};
+    x.status='fan';
+    if(!pairedFanTravelValid(x,c)){x.status='receiver';x.fanTravel=null;return false;}
+    x.receiverLease=null;x.receiverAck=null;return true;
+  }
+  function pairedFanTravelValid(x,c=x?.actor){
+    const f=x?.fanTravel,i=f?.sourceLease,j=f?.source;
+    if(!i||!j||c!==x.actor||c!==i.actor||fleet!==i.fleet||world!==i.world||!fleet.includes(c)||
+       interlockToken(c)!==i.generation||worldRoadRevision!==i.roadRevision||junctionRevision!==i.junctionRevision||
+       c.goal!==i.goal||c.goal?.x!==i.goalX||c.goal?.y!==i.goalY||c.trip!==i.trip||
+       c.kind!=='taxi'||c.nextParkingAt!==Infinity||itineraries.has(c)||c.parking||c.change||c.retiring||c.mapHold||
+       c.gone||c.boarding||c.boarders||!Number.isFinite(c.distance)||fleet.length!==1||buses.length||activePedestrianClaims||
+       !Number.isFinite(c.s)||!c.e||c.s<0||c.s>c.e.len||!f.viable.length)return false;
+    if(!Number.isInteger(c.routeMisses)||c.routeMisses<0||c.routeMisses>3||!pairedFanLockModeSame(j.mode,pairedFanNodeMode(j.first,c.kind))||
+       !j.nextModes.every(m=>pairedFanLockModeSame(m,pairedFanNodeMode(m.edge,c.kind))))return false;
+    return f.viable.every(p=>{
+      const k=p.route.indexOf(c.e);
+      if(k<0||c.routeMisses>=3&&(k!==p.route.length-1||!c.chosen)||c.lane!==p.lanes[k]||c.off!==p.offs[k]||
+         (k===0?c.prev!==i.prev||c.prevOff!==i.prevOff:c.prev!==p.route[k-1]||c.prevOff!==p.offs[k-1]))return false;
+      const next=p.route[k+1],position=k===0?c.s-i.s:p.remaining+p.route.slice(1,k).reduce((sum,e)=>sum+e.len,0)+c.s;
+      if(Array.isArray(c.routeEdges)&&k>=1&&k<p.route.length-1&&c.routeEdges.length&&
+         !f.viable.some(q=>q.route[k]===c.e&&q.route[k+1]===c.routeEdges[0]))return false;
+      return (k===0?c.chosen&&c.next===next:!c.chosen&&!c.next||c.chosen&&(next?c.next===next:p.choices.includes(c.next)))&&
+        Math.abs(c.distance-i.distance-position)<=1e-8&&c.distance>=i.distance&&c.distance<=i.distance+p.total+1e-8&&
+        (k!==p.route.length-1||c.s<=p.stop+1e-8);
+    });
+  }
+  function pairedFanBeforeNativeChoice(c){
+    const x=pairedRoad,f=x?.fanTravel;
+    if(!INTERLOCK_FAN_TRAVEL_ENABLED||x?.status!=='fan'||c!==x.actor)return;
+    const i=f.sourceLease,route=c.routeEdges,k=f.viable[0].route.indexOf(c.e);
+    if(!pairedFanTravelValid(x,c)||c.chosen||c.next||k<1||c.routeMisses>=3||
+       Math.hypot(c.e.b.x-i.goalX,c.e.b.y-i.goalY)<.001||
+       k===1&&route!==null||
+       Array.isArray(route)&&route.length&&!f.viable.some(p=>p.route[k]===c.e&&(p.route[k+1]?p.route[k+1]===route[0]:p.choices.includes(route[0]))))
+      throw Error('controlled fan native planner precondition invalid');
+  }
+  function pairedFanTravelChoose(c,next){
+    const x=pairedRoad,f=x?.fanTravel;
+    if(!INTERLOCK_FAN_TRAVEL_ENABLED||x?.status!=='fan'||c!==x.actor)return;
+    const viable=f.viable.filter(p=>{
+      const k=p.route.indexOf(c.e);
+      return k>=1&&(k===p.route.length-1?p.choices.includes(next):p.route[k+1]===next);
+    });
+    if(c.goal!==f.sourceLease.goal||c.goal?.x!==f.sourceLease.goalX||c.goal?.y!==f.sourceLease.goalY||c.trip!==f.sourceLease.trip||f.choices.length>=3||!viable.length||viable.some(p=>f.sourceLease.distance+p.total<c.distance))throw Error('controlled fan native choice outside protected occurrence');
+    const own=stageOwnerProgress(c);
+    if(!own||own.count&&own.remaining>Math.min(...viable.map(p=>f.sourceLease.distance+p.total-c.distance))-1e-8)
+      throw Error('controlled fan native choice owner fit lost');
+    f.viable=viable;if(viable.length===1)f.chosenPath=viable[0];
+    f.choices.push(Object.freeze({edge:c.e.stableId,next:next?.stableId??null,clock,distance:c.distance}));
+  }
+  function pairedFanOptionalRetarget(c,next){
+    const x=pairedRoad;
+    // Do not alter the accepted native choice while inside a protected
+    // occurrence. Native stopping, signals, room and ownership remain.
+    return !(INTERLOCK_FAN_TRAVEL_ENABLED&&x?.status==='fan'&&x.actor===c&&next!==c.next);
+  }
+  function pairedFanTravelClaim(x,c,id,clearance,movement){
+    if(!pairedFanTravelValid(x,c)||!c.chosen||!Number.isFinite(clearance)||clearance<0)return false;
+    const f=x.fanTravel,k=f.viable[0].route.indexOf(c.e),m=f.viable[0].moves[k];
+    if(!m||m.node!==id||id!==junctionId(c.e.b)||m.next!==c.next?.stableId||f.claims.has(k))return false;
+    return f.viable.every(p=>p.moves[k]?.node===id&&p.moves[k]?.next===m.next&&pairedMovementMatches(p.moves[k],movement))&&
+      clearance<=pairedTravelStop(x)-c.distance-1e-8;
+  }
+  function pairedFanClaimReceipt(actor,id,record){
+    const x=pairedRoad;
+    if(!INTERLOCK_FAN_TRAVEL_ENABLED||x?.status!=='fan'||x.actor!==actor)return;
+    const f=x.fanTravel,k=f.viable[0].route.indexOf(actor.e);
+    if(f.claims.has(k)||!Number.isFinite(record.clearAt)||!f.viable.every(p=>p.moves[k]?.node===id))
+      throw Error('controlled fan native claim occurrence drift');
+    f.claims.set(k,{occurrence:k,id,clearAt:record.clearAt,firstObservedDistance:actor.distance,releasedAt:null});
+  }
+  function pairedFanTravelPost(x){
+    const f=x.fanTravel,c=x.actor,p=f.viable[0];
+    if(!pairedFanTravelValid(x,c)||c.distance<f.lastDistance)throw Error('controlled fan native post-step invalid');
+    if(c.e!==f.lastEdge){
+      const k=p.route.indexOf(f.lastEdge),to=p.route.indexOf(c.e);
+      if(to!==k+1||c.distance<=f.lastDistance||f.transitions.length!==k||!f.viable.every(q=>q.route[to]===c.e))
+        throw Error('controlled fan native transition invalid');
+      f.transitions.push(Object.freeze({occurrence:k,from:f.lastEdge.stableId,to:c.e.stableId,distance:c.distance,clock}));
+      f.lastEdge=c.e;
+    }
+    f.lastDistance=c.distance;
+    for(const [id,held] of junctionOwners){
+      const row=[...f.claims.values()].find(q=>q.id===id);
+      if(held.actor!==c||!row||row.releasedAt!==null||row.clearAt!==held.clearAt)throw Error('controlled fan native owner invalid');
+    }
+    for(const row of f.claims.values())if(row.releasedAt===null&&!junctionOwners.has(row.id)){
+      if(c.distance<row.clearAt-1e-8)throw Error('controlled fan premature measured release');
+      row.releasedAt=c.distance;
+    }
+  }
+  function pairedFanTravelComplete(x,c){
+    const f=x.fanTravel,p=f?.chosenPath;
+    return !!p&&f.viable.length===1&&c.e===p.route.at(-1)&&pairedCompositeEndpointContains(p,c.s)&&
+      f.transitions.length===p.moves.length&&p.moves.every((m,k)=>!m.required||f.claims.get(k)?.id===m.node)&&
+      [...f.claims.values()].every(q=>p.moves[q.occurrence]?.node===q.id&&Number.isFinite(q.releasedAt)&&q.releasedAt>=q.clearAt-1e-8);
+  }
   function pairedRoadState(){
     if(!pairedRoad)return null;
     const x=pairedRoad,c=x.actor,own=stageOwnerProgress(c);
     return Object.freeze({offer:x.offer,status:x.status,valid:pairedTravelValid(x,c),distance:c.distance,
       edge:c.e?.stableId??null,s:c.s,speed:c.speed,progressSpeed:c.progressSpeed,
       ownerCount:own?.count??null,ownerRemaining:own?.remaining??null,ack:nativeRoadOfferLast,
-      receiverAck:x.receiverAck,receiverOnly:x.status==='receiver',next:c.next?.stableId??null,routeKnown:Array.isArray(c.routeEdges),composite:x.composite?.offer??null,compositeClaims:Object.freeze([...(x.composite?.claims.keys()??[])]),
+      receiverAck:x.receiverAck,receiverOnly:x.status==='receiver',generation:interlockToken(c),fanTravel:x.fanTravel?Object.freeze({offer:x.fanTravel.offer,path:x.fanTravel.chosenPath,claims:Object.freeze([...x.fanTravel.claims.values()].map(q=>Object.freeze({...q}))),transitions:Object.freeze(x.fanTravel.transitions.slice()),choices:Object.freeze(x.fanTravel.choices.slice())}):null,next:c.next?.stableId??null,routeKnown:Array.isArray(c.routeEdges),composite:x.composite?.offer??null,compositeClaims:Object.freeze([...(x.composite?.claims.keys()??[])]),
       compositeClaimProof:Object.freeze([...(x.composite?.claims.values()??[])].map(q=>Object.freeze({...q}))),
       compositeTransitions:Object.freeze(x.composite?.transitions.slice()??[]),compositeSelectedSecond:!!x.composite?.selectedSecond});
   }
@@ -6020,6 +6142,7 @@ const Drivers = (() => {
     const x=pairedRoad;
     if(!x)return true;
     if(actor!==x.actor)return false; // Closed fixture: never authorize detached/foreign claims.
+    if(x.status==='fan')return pairedFanTravelClaim(x,actor,id,clearance,movement);
     if(!['road','composite'].includes(x.status)||!pairedTravelValid(x,actor)||!Number.isFinite(clearance)||clearance<0)return false;
     const expected=pairedTravelProof(x).moves.find(m=>m.node===id);
     if(x.status==='composite'&&expected&&id!==junctionId(actor.e.b))return false;
@@ -6065,11 +6188,17 @@ const Drivers = (() => {
       if(!pairedCompositeAccept(x,R,x.compositePending))throw Error('controlled paired composite source changed');
     }
     if(x.status==='composite'&&!Trams.pairedCompositePermission(x.composite.offer,R.networkTrams))throw Error('controlled paired composite cap ACK lost');
-    if(x.status==='road'||x.status==='composite'){
+    if(INTERLOCK_FAN_TRAVEL_ENABLED&&x.status==='receiver'&&x.fanLockObservation?.acceptedSource&&
+       x.fanLockObservation.acceptedClock===clock&&Trams.pairedFanTravelPermission(x.fanLockObservation.offer,R.networkTrams)){
+      if(!pairedFanTravelAccept(x,R,x.fanLockObservation.offer))throw Error('controlled fan source acceptance lost');
+    }
+    if(x.status==='fan'&&!Trams.pairedFanTravelPermission(x.fanTravel.offer,R.networkTrams))throw Error('controlled fan current rail ACK lost');
+    if(x.status==='road'||x.status==='composite'||x.status==='fan'){
       const remain=pairedTravelStop(x)-c.distance;
       if(remain< -1e-8||own.count&&own.remaining>remain-1e-8){x.status='fault';throw Error('controlled paired road owner fit lost');}
-      const terminal=x.status==='composite'?{edge:x.composite.offer.proof.route[2].stableId,s:x.composite.offer.proof.stop}:x.offer.proof.receiver;
-      if(c.e?.stableId===terminal.edge&&Math.abs(c.s-terminal.s)<=1e-8&&
+      const path=x.status==='fan'?x.fanTravel.chosenPath:null;
+      const terminal=x.status==='fan'?(path?{edge:path.route.at(-1).stableId,s:path.stop}:null):x.status==='composite'?{edge:x.composite.offer.proof.route[2].stableId,s:x.composite.offer.proof.stop}:x.offer.proof.receiver;
+      if(terminal&&c.e?.stableId===terminal.edge&&Math.abs(c.s-terminal.s)<=1e-8&&
          own.count===0&&Math.abs(remain)<=1e-8&&c.speed<=.02&&c.progressSpeed<=.02){
         if(!pairedReceiverAcquire(x,c)){x.status='fault';throw Error('controlled paired stationary receiver certificate failed');}
       }
@@ -7297,6 +7426,7 @@ const Drivers = (() => {
       // Curved approaches can begin before the nominal decision point.
       // Never snap to a neighbouring turn once steering has started.
       if(!sameCarPose(place(c),place({...c,next})))continue;
+      if(INTERLOCK_FAN_TRAVEL_ENABLED&&!pairedFanOptionalRetarget(c,next))continue;
       const blocked=c.next;
       c.next=next;c.turn=Math.sign(e.dx*next.dy-e.dy*next.dx);c.routeEdges=null;
       recordRecovery(c,c.waitReason||'queue','rerouted',blocked);
@@ -7599,7 +7729,9 @@ const Drivers = (() => {
         }
         if(!c.chosen){
           c.railRetryEdge=null;
+          if(INTERLOCK_FAN_TRAVEL_ENABLED)pairedFanBeforeNativeChoice(c);
           c.next=nextEdge(c);c.chosen=true;
+          if(INTERLOCK_FAN_TRAVEL_ENABLED)pairedFanTravelChoose(c,c.next);
           avoidVesletsConflict(c,R);
           // Avoid returning immediately through the opposite lane of
           // the same blocked tram corridor after clearing the switch.
@@ -8200,7 +8332,10 @@ const Drivers = (() => {
           }
           // Allow a full opposing phase and clearance before the
           // stationary fallback. An assigned trip keeps its own deadline.
-          if(!held.managed&&held.seconds>=2*SIGNAL_CYCLE&&!itineraries.has(c))retireCar(c,'tramBlocked',pose,c.e);
+          if(!held.managed&&held.seconds>=2*SIGNAL_CYCLE&&!itineraries.has(c)){
+            if(INTERLOCK_FAN_TRAVEL_ENABLED&&pairedRoad?.status==='fan'&&pairedRoad.actor===c)throw Error('controlled fan native retirement boundary');
+            retireCar(c,'tramBlocked',pose,c.e);
+          }
         }else if(c.stuck>=2*SIGNAL_CYCLE&&(c.waitReason==='junction'||c.waitReason==='tram')){
           reviewJunctionWait(c,byEdge);
         }else if(c.stuck>35&&!c.waitReason){
@@ -8244,6 +8379,7 @@ const Drivers = (() => {
             claim.releasedAt=c.distance;
           }
         }
+        if(INTERLOCK_FAN_TRAVEL_ENABLED&&pairedRoad?.status==='fan')pairedFanTravelPost(pairedRoad);
         pairedReceiverPost();
       }
       skewQueue.length=0;
@@ -12588,7 +12724,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, pairedRoadOffer, pairedRoadState, pairedRoadRefused, pairedCompositeOffer, pairedRegionRoadOffer, pairedRegionRoadRefused, captureInterlockRoadFrame, queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, pairedRoadOffer, pairedRoadState, pairedRoadRefused, pairedCompositeOffer, pairedRegionRoadOffer, pairedRegionRoadRefused, pairedFanTravelOffer, pairedFanTravelRefused, captureInterlockRoadFrame, queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },
