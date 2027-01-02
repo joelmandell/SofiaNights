@@ -1200,14 +1200,21 @@ const Trams = (() => {
   function previewTramBodyWindow(tr,offset,travel,options={}){
     return tramBodyWindow(tr,offset,travel,options,true);
   }
-  function tramBodyWindow(tr,offset,travel,{maxSections=768,maxSectionLength=.05}={},paged=false){
+    // Prospective geometry of the same registered path after the next
+  // native direction reversal. No actor clone, mutation, route forecast
+  // or permission; source identity and actual direction remain stamped.
+  function previewTramTurnbackWindow(tr,offset,travel,options={}){
+    return tramBodyWindow(tr,offset,travel,options,true,true);
+  }
+  function tramBodyWindow(tr,offset,travel,{maxSections=768,maxSectionLength=.05}={},paged=false,prospective=false){
     if(!Number.isInteger(maxSections)||maxSections<1||maxSections>768||
        !Number.isFinite(maxSectionLength)||maxSectionLength<=0||maxSectionLength>.05)
       throw new RangeError('Invalid tram body bound');
     const beforeClock=clock,sourceS=tr?.s??null,sourceDir=tr?.dir??null;
-    let actorGeneration=null,windowStart=null,windowEnd=null,windowEndOffset=null,sourceTurnback=null;
+    let actorGeneration=null,windowStart=null,windowEnd=null,windowEndOffset=null,sourceTurnback=null,geometryS=sourceS,geometryDir=sourceDir;
     const out=(reason,rows=[],unknown=[])=>Object.freeze({actorId:tr?.id??null,
       actorGeneration,sourceClock:beforeClock,sourceS,sourceDir,requestedTravel:travel,
+      ...(prospective?{prospectiveTurnback:true,geometryS,geometryDir,sourcePathGeneration:actorGeneration,transitionOnlyAtNativeTip:true}:{}),
       ...(paged?{windowOffset:offset,windowTravel:travel,windowStart,windowEnd,windowEndOffset,
         sourceTurnback,windowRevision:'tram-direction-window-1'}:{}),
       revision:'tram-path-body-bounds-1',stopReason:reason,complete:reason==='bounded',
@@ -1224,14 +1231,15 @@ const Trams = (() => {
        tr.s<start||tr.s>end||!Array.isArray(p.cum)||p.cum.length<2||p.cum.length>10000||
        !Array.isArray(p.pts)||p.pts.length!==p.cum.length||p.pts.some(q=>!Array.isArray(q)||q.length<2||!Number.isFinite(q[0])||!Number.isFinite(q[1]))||p.cum[0]!==0||p.cum.at(-1)!==p.len||
        p.cum.some((v,i)=>!Number.isFinite(v)||(i>0&&v<=p.cum[i-1])))return out('path-domain');
-    sourceTurnback=turnback(tr);
-    const remaining=(sourceTurnback-tr.s)*tr.dir;
+    if(prospective){geometryS=turnback(tr);geometryDir=-tr.dir;}
+    sourceTurnback=geometryDir>0?end:start;
+    const remaining=(sourceTurnback-geometryS)*geometryDir;
     windowEndOffset=offset+travel;
     if(offset>remaining||windowEndOffset>remaining)return out('turnback-limit');
     // Preserve the exact service tip and reuse a shared absolute offset
     // for adjoining pages, so their station endpoints are identical.
-    windowStart=offset===remaining?sourceTurnback:tr.s+tr.dir*offset;
-    const dst=windowEndOffset===remaining?sourceTurnback:tr.s+tr.dir*windowEndOffset;
+    windowStart=offset===remaining?sourceTurnback:geometryS+geometryDir*offset;
+    const dst=windowEndOffset===remaining?sourceTurnback:geometryS+geometryDir*windowEndOffset;
     windowEnd=dst;
     if(![windowStart,dst].every(Number.isFinite)||windowStart<start||windowStart>end||dst<start||dst>end)return out('path-domain');
     actorGeneration=tramPathIdentity(tr);if(actorGeneration===null)return out('actor-generation');
@@ -1279,11 +1287,11 @@ const Trams = (() => {
     const rows=[],unknown=[];
     for(const [i,lo,hi] of spans){
       try{
-        let b=segment(i,lo,hi,tr.dir);
+        let b=segment(i,lo,hi,geometryDir);
         // pointAt blends opposite directional centres only within .1 of
         // inset service tips. Convex union covers that taper; both branches
         // at a cum seam are also included (zero-width adjacent sections).
-        if(start>0&&lo-start<.1||end<p.len&&end-hi<.1)b=union(b,segment(i,lo,hi,-tr.dir));
+        if(start>0&&lo-start<.1||end<p.len&&end-hi<.1)b=union(b,segment(i,lo,hi,-geometryDir));
         if(!b.every(finite))throw Error('nonfinite-centre');
         const center=Object.freeze([adjacent(b[0]-1e-8,-1),adjacent(b[1]-1e-8,-1),
           adjacent(b[2]+1e-8,1),adjacent(b[3]+1e-8,1)]);
@@ -1495,6 +1503,58 @@ return rows;
       p.status='old-platform-arrived';
     }
   }
+  const INTERLOCK_PAIRED_TURNBACK_ENABLED=false;
+  function pairedReturnPlan(p,road){
+    const q=p.platform,[a,b]=p.caps,t=b.actor;
+    if(!INTERLOCK_PAIRED_TURNBACK_ENABLED||!q?.arrival||!road?.valid||!road.receiverOnly||
+       road.receiverAck!==q.receiver||road.ownerCount!==0||!pairedPlatformCurrent(p)||t.at!==q.stop||!(t.dwell>0)||
+       a.latest?.epoch!==p.epoch-1||a.latest?.afterS!==a.actor.s)return null;
+    const tip=turnback(t),rev=-t.dir,next=t.path.stops.filter(st=>(st.s-tip)*rev>1e-8).sort((a,b)=>(a.s-b.s)*rev)[0];
+    if(next!==q.stop)return null;
+    const beforeTravel=(tip-t.s)*t.dir,afterTravel=(next.s-tip)*rev;
+    if(!(beforeTravel>0&&beforeTravel<=32&&afterTravel>0&&afterTravel<=32))return null;
+    const before=railCapBounds(t,beforeTravel),after=previewTramTurnbackWindow(t,0,afterTravel),held=railCapBounds(a.actor,0);
+    if(!before||!held||!after.complete||after.actorGeneration!==b.generation||after.sourceClock!==clock||
+       after.sourceS!==t.s||after.sourceDir!==t.dir||after.geometryS!==tip||after.geometryDir!==rev||
+       after.windowStart!==tip||after.windowEnd!==next.s||
+       !pairedBoxesDisjoint(before.concat(after.rows).map(r=>r.box),[road.receiverAck.box,...held.map(r=>r.box)]))return null;
+    return {actor:t,generation:b.generation,path:b.path,dir:t.dir,rev,tip,stop:next,start:t.s,startTravel:t.travelDistance||0,
+      beforeTravel,afterTravel,before:Object.freeze(before.slice()),after,receiver:road.receiverAck,reversal:null,firstReverse:null,arrival:null,
+      sourceEpoch:p.epoch,nativeRequests:new Set()};
+  }
+  function pairedReturnCurrent(p){
+    const q=p.returnPlan,[a,b]=p.caps,t=q?.actor;
+    if(!q||t!==b.actor||!pairedRailSame(a)||!fleet.includes(t)||tramPathIdentity(t)!==q.generation||
+       t.path!==q.path||!Number.isFinite(t.s)||Math.abs(a.actor.s-a.target)>1e-10||
+       p.raw.some(r=>r.tr===a.actor)||pairedDetectorIntervals(a.actor,a.actor.s).length)return false;
+    return q.reversal?t.dir===q.rev&&(t.s-q.tip)*q.rev>=0&&(q.stop.s-t.s)*q.rev>=0:
+      t.dir===q.dir&&(t.s-q.start)*q.dir>=0&&(q.tip-t.s)*q.dir>=0;
+  }
+  function pairedReturnAck(p,tr,s,dir){
+    const q=p.returnPlan,[a,b]=p.caps;
+    if(tr!==q.actor||tr.path!==q.path||tramPathIdentity(tr)!==q.generation)throw Error('controlled paired return identity invalid');
+    if(!q.reversal&&tr.dir!==dir){
+      if(dir!==q.dir||tr.dir!==q.rev||tr.s!==q.tip||(tr.s-s)*dir<0||
+         Math.abs((tr.travelDistance||0)-q.startTravel-q.beforeTravel)>1e-8)
+        throw Error('controlled paired unexpected native reversal');
+      const actual=previewTramBodyWindow(tr,0,q.afterTravel);
+      if(!actual.complete||actual.actorGeneration!==q.generation||actual.sourceS!==q.tip||actual.sourceDir!==q.rev||
+         JSON.stringify(actual.rows)!==JSON.stringify(q.after.rows))throw Error('controlled paired prospective reversal geometry mismatch');
+      q.reversal=Object.freeze({epoch:p.epoch,clock,s:tr.s,dirBefore:dir,dirAfter:tr.dir,measuredTravel:(tr.travelDistance||0)-q.startTravel,rows:actual.rows.length});
+      return;
+    }
+    if(!pairedReturnCurrent(p)||dir!==tr.dir||(tr.s-s)*dir<0)throw Error('controlled paired return movement invalid');
+    const moved=(tr.s-s)*dir;
+    if(q.reversal&&moved>1e-8&&!q.firstReverse)q.firstReverse=Object.freeze({epoch:p.epoch,clock,from:s,to:tr.s,moved,capApplied:false});
+    if(q.reversal&&tr.s===q.stop.s){
+      if(tr.at!==q.stop||!(tr.dwell>0)||!q.firstReverse||
+         Math.abs((tr.travelDistance||0)-q.startTravel-q.beforeTravel-q.afterTravel)>1e-8)
+        throw Error('controlled paired native return arrival invalid');
+      q.arrival=Object.freeze({epoch:p.epoch,clock,s:tr.s,dir:tr.dir,dwell:tr.dwell,platformVisit:tr.platformVisit??null,
+        stop:q.stop.n??null,measuredTravel:(tr.travelDistance||0)-q.startTravel,nativeRequests:Object.freeze([...q.nativeRequests])});
+      p.status='old-return-arrived';
+    }
+  }
   function pairedPrepare(cells,R,observations,dt){
     const frame=lastInterlockFrame;
     if(!INTERLOCK_PAIRED_RAIL_ENABLED)return;
@@ -1543,14 +1603,14 @@ return rows;
     }
     const p=pairedRail;
     if(p.status==='refused')return;
-    if(p.status==='fault'||p.status==='old-platform-arrived')throw Error('controlled paired rail fault or platform boundary reached');
-    if(!p.caps.every(pairedRailSame)){p.status='fault';throw Error('controlled paired rail generation drift');}
+    if(p.status==='fault'||p.status==='old-return-arrived'||p.status==='old-platform-arrived'&&!INTERLOCK_PAIRED_TURNBACK_ENABLED)throw Error('controlled paired rail fault or platform boundary reached');
+    if(!(p.status==='old-return'?pairedReturnCurrent(p):p.caps.every(pairedRailSame))){p.status='fault';throw Error('controlled paired rail generation drift');}
     const [a,b]=p.caps,old=b.actor,dim=VehicleGeometry.size('tram'),radius=Math.hypot(dim.l+.03,dim.w+.03)+1e-8;
     p.raw=all;p.epoch=frame.epoch;p.dt=dt;p.rawClock=clock;
     if(!all.some(q=>q.tr===old)&&(old.s-p.oldExit)*old.dir>=0)p.oldDrained=true;
     for(const k of p.caps){
       k.attempt=null;k.heldEpoch=null;
-      if(p.status==='old-platform'&&k.actor===p.platform.actor)continue;
+      if(['old-platform','old-platform-arrived','old-return'].includes(p.status)&&k.actor===p.platform.actor)continue;
       // Do not cap an actual native owner/request. Its target is outside
       // the complete affine detector domain, and must be far enough that
       // the current step cannot reach it while still owning a section.
@@ -1564,6 +1624,17 @@ return rows;
     if(['road','rail-next','paired-restaged'].includes(p.status)&&(!roadState||roadState.status==='fault'||roadState.offer!==p.offer||
        (p.status!=='road'&&(!roadState.receiverOnly||!roadState.valid||roadState.ownerCount!==0||roadState.receiverAck!==p.firstReceiver)))){
       p.status='fault';throw Error('controlled paired road state lost');
+    }
+    if(p.status==='old-platform-arrived'){
+      const plan=pairedReturnPlan(p,roadState);
+      if(!plan)throw Error('controlled paired return prearm unavailable');
+      p.returnPlan=plan;p.status='old-return';
+    }
+    if(p.status==='old-return'){
+      if(!roadState?.valid||!roadState.receiverOnly||roadState.ownerCount!==0||roadState.receiverAck!==p.returnPlan.receiver||!pairedReturnCurrent(p))
+        throw Error('controlled paired return source lost');
+      for(const row of all)if(row.tr===p.returnPlan.actor)p.returnPlan.nativeRequests.add(row.arm);
+      return;
     }
     if(p.status==='old-platform'){
       if(!roadState?.valid||!roadState.receiverOnly||roadState.ownerCount!==0||roadState.receiverAck!==p.platform.receiver||
@@ -1622,6 +1693,10 @@ return rows;
   function pairedRailLimit(tr,travel){
     const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
     if(!k||p.status==='refused')return travel;
+    if(p.status==='old-return'&&tr===p.returnPlan.actor){
+      if(!pairedReturnCurrent(p))throw Error('controlled paired return native withdrawal invalid');
+      return travel;
+    }
     if(p.status==='old-platform'&&tr===p.platform.actor){
       if(!pairedPlatformCurrent(p))throw Error('controlled paired platform cap withdrawal invalid');
       return travel; // Native platform handles exact stop/dwell; never cap an owner.
@@ -1641,6 +1716,7 @@ return rows;
   function pairedRailAck(tr,s,dir){
     const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
     if(!k)return;
+    if(p.status==='old-return'&&tr===p.returnPlan.actor){pairedReturnAck(p,tr,s,dir);return;}
     if(p.status==='old-platform'&&tr===p.platform.actor){pairedPlatformAck(p,tr,s,dir);return;}
     if(!pairedRailSame(k)||dir!==tr.dir||(tr.s-k.target)*dir>1e-8){p.status='fault';throw Error('controlled paired rail ACK drift');}
     if(k.attempt&&k.attempt.clock===clock&&Math.abs(tr.s-k.target)<=1e-10&&
@@ -1678,7 +1754,7 @@ return rows;
   function pairedRailObservation(){
     const p=pairedRail;return p?Object.freeze({status:p.status,reason:p.reason,firstTarget:p.firstTarget??null,
       secondTarget:p.secondTarget??null,oldDrained:!!p.oldDrained,firstReceiver:p.firstReceiver??null,
-      epoch:p.epoch??null,oldExit:p.oldExit??null,platform:p.platform?Object.freeze({generation:p.platform.generation,start:p.platform.start,target:p.platform.stop.s,firstMotion:p.platform.firstMotion,arrival:p.platform.arrival}):null,
+      epoch:p.epoch??null,oldExit:p.oldExit??null,returnPlan:p.returnPlan?Object.freeze({generation:p.returnPlan.generation,tip:p.returnPlan.tip,start:p.returnPlan.start,reversal:p.returnPlan.reversal,firstReverse:p.returnPlan.firstReverse,arrival:p.returnPlan.arrival}):null,platform:p.platform?Object.freeze({generation:p.platform.generation,start:p.platform.start,target:p.platform.stop.s,firstMotion:p.platform.firstMotion,arrival:p.platform.arrival}):null,
       caps:Object.freeze(p.caps.map(k=>Object.freeze({generation:k.generation,target:k.target,s:k.actor.s,ack:k.ack,latest:k.latest,heldEpoch:k.heldEpoch??null})))}):null;
   }
 
@@ -2268,7 +2344,7 @@ return rows;
     fit,
     update,
     list:readPoses,publishPoses,
-    setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,previewTramBodyBounds,previewTramBodyWindow,dwellSeconds:DWELL,
+    setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,previewTramBodyBounds,previewTramBodyWindow,previewTramTurnbackWindow,dwellSeconds:DWELL,
     departureCounts(observations){
       const real=protectPassengers(observations.filter(v=>v.kind==='tram'));
       const rows=real.length?real:protectPassengers((live?.list||[]).filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID));

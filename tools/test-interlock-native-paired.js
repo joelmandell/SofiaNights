@@ -4,7 +4,7 @@ const anchor='    build, update, seed, phase,',railAnchor='    __fleet:()=>fleet
 function once(s,a,b){assert.equal(s.split(a).length,2,a);return s.replace(a,b);}
 function run(body){
  let code=fixture.code;
- for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED'])
+ for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED'])
  code=once(code,'const '+flag+'=false;','const '+flag+'=true;');
  code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
  code=once(code,railAnchor,railAnchor+' __paired:pairedRailObservation,__entryExit:railCapEntryExit,__pathGeneration:tramPathIdentity,__requestAt:pairedDetectorIntervals,');
@@ -72,7 +72,7 @@ incoming.dir=1;const ie=Trams.__entryExit(incoming);assert(ie);
 const source=ie.entry-(.3+2*radius)-8;
 assert(!Trams.__requestAt(incoming,source).length);init(incoming,source,1);rails.push(incoming,old);
 const pose=t=>{const p=Trams.__pointAt(t.path,t.s,t.dir);return {x:p.x,y:p.y,ang:Math.atan2(p.dy*t.dir,p.dx*t.dir)};};
-const initial=[incoming.s,old.s],events=[];let last=null,entered=false,firstReceiver=null,railRestage=null,reason=null,retarget=null,secondReceiver=null,compositeEntry=null,platformArrival=null;
+const initial=[incoming.s,old.s],events=[];let last=null,entered=false,firstReceiver=null,railRestage=null,reason=null,retarget=null,secondReceiver=null,compositeEntry=null,platformArrival=null,returnArrival=null;
 for(let n=0;n<4000;n++){
  game.vt+=.05;Trams.update(.05,R);R.networkTrams=Trams.list();
  Drivers.update(.05,R);
@@ -121,12 +121,19 @@ for(let n=0;n<4000;n++){
   assert(railRestage&&secondReceiver&&retarget&&q.platform.firstMotion.moved>0&&q.platform.arrival.measuredTravel>0&&q.platform.arrival.dwell>0);
   assert(q.platform.arrival.s===old.s&&old.at?.s===old.s&&old.dwell===q.platform.arrival.dwell&&incoming.s===railRestage.actual);
   assert(road.valid&&road.ownerCount===0&&road.distance===secondReceiver.distance&&road.s===secondReceiver.s&&q.caps[0].heldEpoch===q.epoch);
-  platformArrival={n,...q.platform};break;
+  platformArrival={n,...q.platform};
+ }
+ if(q?.status==='old-return-arrived'){
+  assert(platformArrival&&q.returnPlan.reversal&&q.returnPlan.firstReverse.moved>0&&q.returnPlan.arrival.dwell===9);
+  assert(q.returnPlan.reversal.dirBefore===1&&q.returnPlan.reversal.dirAfter===-1&&old.dir===-1&&old.s===platformArrival.arrival.s&&old.at?.s===old.s);
+  assert(q.returnPlan.arrival.platformVisit===platformArrival.arrival.platformVisit+1&&incoming.s===railRestage.actual&&q.caps[0].heldEpoch===q.epoch);
+  assert(road.valid&&road.ownerCount===0&&road.distance===secondReceiver.distance&&road.s===secondReceiver.s);
+  returnArrival={n,...q.returnPlan};break;
  }
 }
 const end=Trams.__paired(),road=Drivers.pairedRoadState();
-return {request,drain,staged,initial,events,entered,firstReceiver,retarget,compositeEntry,secondReceiver,railRestage,platformArrival,reason,end,road:road&&{status:road.status,ownerCount:road.ownerCount,edge:road.edge,s:road.s,distance:road.distance},controlledPairComplete:!!railRestage&&!!retarget&&!!secondReceiver&&!!platformArrival,productionAdmission:false};
+return {request,drain,staged,initial,events,entered,firstReceiver,retarget,compositeEntry,secondReceiver,railRestage,platformArrival,returnArrival,reason,end,road:road&&{status:road.status,ownerCount:road.ownerCount,edge:road.edge,s:road.s,distance:road.distance},controlledPairComplete:!!railRestage&&!!retarget&&!!secondReceiver&&!!platformArrival&&!!returnArrival,productionAdmission:false};
 `);
 for(const [key,value] of Object.entries(actual))console.log('NATIVE PAIRED '+key+' '+JSON.stringify(value));
 if(!actual.controlledPairComplete){console.log('NATIVE PAIRED REFUSAL '+JSON.stringify({reason:actual.reason??actual.end?.reason??'bounded-progress-incomplete',positive:false}));process.exitCode=1;}
-else console.log('NATIVE PAIRED POSITIVE '+JSON.stringify({actualReceiver:actual.secondReceiver.s,actualSecond:actual.railRestage.actual,actualPlatform:actual.platformArrival.arrival.s,positive:true}));
+else console.log('NATIVE PAIRED POSITIVE '+JSON.stringify({actualReceiver:actual.secondReceiver.s,actualSecond:actual.railRestage.actual,actualPlatform:actual.platformArrival.arrival.s,actualReturn:actual.returnArrival.arrival.s,positive:true}));
