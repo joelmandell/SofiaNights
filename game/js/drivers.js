@@ -5271,6 +5271,98 @@ const Drivers = (() => {
     return !!i&&Number.isFinite(stageRoom(c,i));
   }
 
+  // Bounded previous-frame observation; not a clearance or admission proof.
+  // Optional native pre-advance caller only. No change to normal routing.
+  let interlockIdentity=null,interlockIdentitySerial=0;
+  const interlockOrder=(a,b)=>a<b?-1:a>b?1:0;
+  function interlockToken(a){
+    if(!a||typeof a!=='object')return null;
+    interlockIdentity??=new WeakMap();
+    let token=interlockIdentity.get(a);
+    if(token===undefined){token=++interlockIdentitySerial;interlockIdentity.set(a,token);}
+    return token;
+  }
+  function captureInterlockRoadFrame(R,epoch,liveObservationRows){
+    const unknown=[],unsupported=[],rows=[],claims=[],seen=new Set(),actors=new Map();
+    const counts={cars:fleet.length,buses:buses.length,peds:Array.isArray(R?.peds)?R.peds.length:null,
+      visibleRoad:null,liveRows:Array.isArray(liveObservationRows)?liveObservationRows.filter(q=>['bus','trolleybus'].includes(q?.kind)).length:null};
+    const stamp={epoch,roadClock:clock,worldRoadRevision,junctionRevision,worldGeneration:interlockToken(world),fleetGeneration:interlockToken(fleet)};
+    const out=()=>Object.freeze({...stamp,counts:Object.freeze(counts),rows:Object.freeze(rows.sort((a,b)=>interlockOrder(a.key,b.key))),
+      claims:Object.freeze(claims.sort((a,b)=>interlockOrder(a.key,b.key))),unknown:Object.freeze([...new Set(unknown)].sort(interlockOrder)),unsupported:Object.freeze([...new Set(unsupported)].sort(interlockOrder)),
+      observationComplete:unknown.length===0,clearanceProven:false,admissionSupported:false});
+    if(!Number.isSafeInteger(epoch)||epoch<1||!Number.isFinite(clock)||!R||R.g!==world||!Array.isArray(R.peds)||!Array.isArray(R.cars)){
+      unknown.push('road-world-or-renderer-unavailable');return out();
+    }
+    if(!Array.isArray(liveObservationRows))unknown.push('live-frame-unavailable');
+    if(R.cars.length)unknown.push('legacy-road-roster-present');
+    if(fleet.length+buses.length+R.peds.length>2048||junctionOwners.size>256||
+       (Array.isArray(liveObservationRows)&&liveObservationRows.length>1024)){unknown.push('road-roster-bound');return out();}
+    const pose=p=>p&&[p.x,p.y,p.ang].every(Number.isFinite)?Object.freeze({x:p.x,y:p.y,ang:p.ang,underground:!!p.underground}):null;
+    const add=(a,key,kind,p,extra)=>{
+      if(typeof key!=='string'||!key||key.length>160||seen.has(key)){unknown.push('road-duplicate-or-unknown-id');return;}
+      seen.add(key);actors.set(a,key);
+      const q=pose(p);if(!q&&extra.poseRequired!==false)unknown.push('road-pose-unknown:'+key);
+      rows.push(Object.freeze({key,generation:interlockToken(a),kind,pose:q,...extra}));
+    };
+    for(const c of fleet){
+      const key='road:'+c.id;
+      add(c,key,c.kind,vehicleIndex.get(c)?.p??null,{source:'sim',edge:c.e?.stableId??null,lane:Number.isInteger(c.lane)?c.lane:null,s:Number.isFinite(c.s)?c.s:null,measuredDistance:Number.isFinite(c.distance)?c.distance:null,
+        active:!c.gone,retiring:!!c.retiring,parking:!!c.parking,laneChanging:!!c.change,mapHold:!!c.mapHold,
+        boarding:!!c.boarding,chosen:!!c.chosen,next:c.next?.stableId??null});
+      if(typeof c.id!=='string'||!c.e||!Number.isFinite(c.s))unknown.push('road-source:'+key);
+      if(c.retiring||c.gone||c.parking||c.change||c.mapHold||c.boarding)unsupported.push('road-lifecycle:'+key);
+    }
+    // Raw bus actors include suppressed/parked/retiring instances. Never reconstruct actual ownership from visible clones.
+    // Use the native index refreshed immediately before the actual rail prepass. No place()/placeBus() calls.
+    // Visible buses may be clones during handoff; report unmatched or multiply matched IDs explicitly.
+    const carObjects=new Set(fleet),indexedRoad=[...vehicleIndex.values()].filter(q=>q.actor&&!carObjects.has(q.actor));
+    if(indexedRoad.length>2048){unknown.push('indexed-road-bound');return out();}
+    counts.visibleRoad=indexedRoad.length;
+    const visibleById=new Map();
+    for(const q of indexedRoad){
+      const id=q.actor.id;if(typeof id!=='string'){unknown.push('indexed-road-id-unknown');continue;}
+      const list=visibleById.get(id)??[];list.push(q);visibleById.set(id,list);
+    }
+    for(const b of buses){
+      const key='bus:'+b.id,exact=vehicleIndex.get(b),matches=visibleById.get(b.id)??[];
+      const visible=!!exact||matches.length===1;
+      const indexed=exact??(matches.length===1?matches[0]:null);
+      add(b,key,b.kind,indexed?.p??null,{source:b.source??null,visible,poseRequired:visible,poseFromClone:!exact&&!!indexed,retiring:!!b.retired,
+        layover:(b.layover??0)>0,fade:!!(b.fadeRemaining||b.fadeInRemaining),transitionBlocked:!!b.transitionBlocked,
+        terminalHold:!!b.terminalHold,turning:!!b.turning,boarding:!!b.boarding,s:Number.isFinite(b.s)?b.s:null,dir:[1,-1].includes(b.dir)?b.dir:null,measuredDistance:Number.isFinite(b.distance)?b.distance:null});
+      if(typeof b.id!=='string'||!b.r||!Number.isFinite(b.s)||matches.length>1)unknown.push('bus-source-or-index:'+key);
+      if(!visible||!exact||b.retired||b.layover>0||b.transitionBlocked||b.turning||b.source!=='sim')unsupported.push('bus-lifecycle-or-source:'+key);
+    }
+    const busIds=new Set(buses.map(b=>b.id));
+    if(indexedRoad.some(q=>!busIds.has(q.actor.id)&&!['live','stale'].includes(q.actor.source)))unknown.push('indexed-road-unbound');
+    // Anonymous pedestrians cannot establish stable cross-frame identity; retain bounded observations, mark incomplete.
+    let anonymous=0;
+    for(const p of R.peds){
+      const stable=typeof p.citizenId==='string'&&p.citizenId;
+      const key='ped:'+(stable||'anonymous-observation-'+(++anonymous));
+      add(p,key,'pedestrian',{x:p.x,y:p.y,ang:0},{source:'sim',stableIdentity:!!stable,state:p.state??null,
+        boarding:!!p.boarding,crossing:!!p.crossingJunction,gone:!!p.gone,dormant:p.citizenLifecycle==='dormant'});
+      if(!stable)unknown.push('pedestrian-identity-unknown');
+      if(p.boarding||p.crossingJunction||p.gone||p.citizenLifecycle==='dormant'||p.state==='inside')unsupported.push('pedestrian-lifecycle');
+    }
+    if(Array.isArray(liveObservationRows))for(let n=0;n<liveObservationRows.length;n++){
+      const q=liveObservationRows[n];if(q?.kind==='tram')continue;
+      if(!['bus','trolleybus'].includes(q?.kind)){unknown.push('live-unrecognized-row');continue;}
+      unsupported.push('live-road-motion-unknown');
+      const key='live-road:'+String(q.id??q.vehicleId??'unknown:'+n);
+      add(q,key,q.kind,q,{source:q.source??'unknown',stableIdentity:false,active:true});
+    }
+    for(const [key,q] of junctionOwners){
+      const actor=actors.get(q.actor)??null;
+      claims.push(Object.freeze({key,actor,generation:actor?interlockToken(q.actor):null,x:q.node?.x??null,y:q.node?.y??null,
+        underground:!!q.node?.underground,clearAt:Number.isFinite(q.clearAt)?q.clearAt:null,pedestrian:!!q.pedestrian,movementPresent:!!q.movement,
+        measuredDistance:Number.isFinite(q.actor?.distance)?q.actor.distance:null}));
+      if(!actor||!q.node||![q.node.x,q.node.y].every(Number.isFinite)||q.clearAt!==null&&!Number.isFinite(q.clearAt))unknown.push('road-owner-unbound');
+    }
+    if(activePedestrianClaims!==claims.filter(q=>q.pedestrian).length)unknown.push('pedestrian-claim-count-mismatch');
+    return out();
+  }
+
   function previewRouteContinuation(c,{maxEdges=6,maxDistance=8}={}){
     if(!Number.isInteger(maxEdges)||maxEdges<1||maxEdges>12||
        !Number.isFinite(maxDistance)||maxDistance<=0||maxDistance>12)
@@ -11569,7 +11661,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, captureInterlockRoadFrame, queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },

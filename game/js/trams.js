@@ -803,7 +803,8 @@ const Trams = (() => {
 
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
-  function railTraffic(observeTurnout=null){
+  function railTraffic(observeTurnout=null,observeInterlock=null){
+    let botevLimits=null;
     const loops=[[],[]];
     const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],markets=[],merges=[],returnMerges=[],vaz=[],botev=[],eastern=[],northEast=[],northCrossings=[],western=[],westEnds=[],eastEnds=[],southEnds=[],loopCurveEnds=[],lead=[];
     const served=representedTrams(visibleObservations());
@@ -1029,13 +1030,14 @@ const Trams = (() => {
       crossingLimits(markets,'market'),crossingLimits(merges,'merge'),
       crossingLimits(returnMerges,'returnMerge'),crossingLimits(terminal,'terminal'),
       turnoutLimits,crossingLimits(vaz,'vazrazhdane'),
-      crossingLimits(botev,'botev'),crossingLimits(eastern,'eastern'),
+      (botevLimits=crossingLimits(botev,'botev')),crossingLimits(eastern,'eastern'),
       crossingLimits(northEast,'northEast'),crossingLimits(northCrossings,'northCrossing'),
       crossingLimits(available,'western')]){
       for(const [tr,limit] of limits)
         if(limit.room<(cells.limits.get(tr)?.room??Infinity))cells.limits.set(tr,limit);
     }
     if(observeTurnout)observeTurnout(snapshotTurnoutRequests(turnout,ready,turnoutLimits,cells.limits));
+    if(observeInterlock)observeInterlock([interlockSectionObservation('northBend',bends,bends,bendLimits),interlockSectionObservation('turnout',turnout,ready,turnoutLimits),interlockSectionObservation('botev',botev,botev,botevLimits)],served);
     return cells;
   }
   // Keep the limiting tram separate from road priority (yieldingTo).
@@ -1408,7 +1410,60 @@ const Trams = (() => {
     tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
   }
 
-  function update(dt) {
+  // Explicit optional observer of the same pre-advance epoch. This is diagnostic only.
+  const INTERLOCK_FRAME_CAPTURE_ENABLED=false;
+  let interlockFrameEpoch=0,lastInterlockFrame=null;
+  function captureInterlockRailFrame(epoch,sections,cells,observations,represented){
+    const unknown=[],unsupported=[],rows=[],seen=new Set();
+    const counts={raw:fleet.length,live:Array.isArray(observations)?observations.filter(v=>v?.kind==='tram').length:null};
+    const out=()=>Object.freeze({epoch,railClock:clock,counts:Object.freeze(counts),rows:Object.freeze(rows.sort((a,b)=>a.key.localeCompare(b.key))),
+      sections:Object.freeze(sections??[]),unknown:Object.freeze([...new Set(unknown)].sort()),unsupported:Object.freeze([...new Set(unsupported)].sort()),observationComplete:unknown.length===0,
+      clearanceProven:false,admissionSupported:false});
+    if(!Array.isArray(observations))unknown.push('live-frame-unavailable');
+    if(!cells||!Array.isArray(sections)||sections.some(q=>!q.complete))unknown.push('native-rail-selection-unavailable');
+    if(fleet.length>512||Array.isArray(observations)&&observations.length>1024){unknown.push('rail-roster-bound');return out();}
+    // Raw parked/service-represented actors are retained, with explicit activity flags.
+    const real=Array.isArray(observations)?observations.filter(v=>v?.kind==='tram'):null;
+    const served=represented??null;
+    if(real?.length)unsupported.push('live-rail-motion-unknown');
+    if(!Array.isArray(observations)||!served)unknown.push('rail-representation-unknown');
+    for(const tr of fleet){
+      const key='rail:'+tr.id,generation=tramPathIdentity(tr);
+      if(typeof tr.id!=='string'||seen.has(key)){unknown.push('rail-id-invalid');continue;}seen.add(key);
+      const q=tr.path&&Number.isFinite(tr.s)&&[1,-1].includes(tr.dir)?pointAt(tr.path,tr.s,tr.dir):null;
+      const p=q&&[q.x,q.y,q.dx,q.dy].every(Number.isFinite)?Object.freeze({x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)}):null;
+      const limit=cells?.limits?.get(tr);
+      rows.push(Object.freeze({key,generation,source:tr.source??null,routeId:tr.routeId??null,runId:tr.runId??null,s:tr.s??null,dir:tr.dir??null,pose:p,
+        parked:!!tr.parked,represented:served?served(tr):null,finishing:!!tr.finishing,dwell:tr.dwell??null,boarding:!!tr.boarders,
+        travelDistance:Number.isFinite(tr.travelDistance)?tr.travelDistance:null,limit:limit?Object.freeze({room:limit.room,section:limit.section,owner:'rail:'+limit.owner}):null}));
+      if(generation===null||!p||!served||!Number.isFinite(tr.s)||![1,-1].includes(tr.dir))unknown.push('rail-source:'+key);
+      if(tr.source!=='sim'||tr.gone||tr.parked||tr.finishing||tr.boarders||tr.dwell>0||served?.(tr))unsupported.push('rail-lifecycle-or-source:'+key);
+    }
+    for(let n=0;n<(real?.length??0);n++){
+      const q=real[n],key='live-rail:'+String(q.id??q.vehicleId??'unknown:'+n);
+      if(seen.has(key)||key.length>160){unknown.push('live-rail-identity-unknown');continue;}seen.add(key);
+      const ang=Number.isFinite(q.ang)?q.ang:[q.dx,q.dy].every(Number.isFinite)&&Math.hypot(q.dx,q.dy)>0?Math.atan2(q.dy,q.dx):null;
+      const p=[q.x,q.y,ang].every(Number.isFinite)?Object.freeze({x:q.x,y:q.y,ang}):null;
+      if(!p)unknown.push('live-rail-pose-unknown');
+      rows.push(Object.freeze({key,generation:null,source:q.source??'unknown',kind:'tram',pose:p,stableIdentity:false,active:true}));
+    }
+    return out();
+  }
+  function interlockSectionObservation(section,rows,ready,limits){
+    const list=rows.slice().sort((a,b)=>a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id));
+    if(list.length>64||list.some(q=>!Number.isFinite(q.room)||!Number.isFinite(q.arrival)||typeof q.arm!=='string'))return Object.freeze({section,complete:false,requests:Object.freeze([])});
+    // The existing crossingLimits order chooses the first inside, otherwise first pending.
+    // Copy the actual limit output. This is an observation of selection, never an ownership/clearance certificate.
+    const ranked=list.filter(q=>ready.includes(q));
+    const selected=ranked.find(q=>q.room< -1e-8)??ranked[0];
+    const requests=list.map(q=>{const l=limits.get(q.tr);return Object.freeze({key:'rail:'+q.tr.id,generation:tramPathIdentity(q.tr),dir:q.tr.dir,
+      arm:q.arm,arrival:q.arrival,room:q.room,positionClass:q.room< -1e-8?'inside-proxy':'pending',
+      eligible:ready.includes(q),limited:!!l,limitRoom:l?.room??null,limitOwner:l?'rail:'+l.owner:null});});
+    return Object.freeze({section,complete:requests.every(q=>q.generation!==null),selected:selected?'rail:'+selected.tr.id:null,requests:Object.freeze(requests),
+      nativeOwnerClosure:false,rearClearProven:false});
+  }
+
+  function update(dt,renderer=null) {
     frame=null;
     if(typeof SofiaLive!=='undefined'){
       const now=Date.now();
@@ -1421,7 +1476,14 @@ const Trams = (() => {
     if (live && Date.now() - live.at > 90000) live = null;
     scheduleTrams();
     // Keep the fallback fleet moving even while the live feed is available.
-    const cells=typeof VehicleGeometry!=='undefined'?railTraffic():null;
+    let localSections=null,localRepresented=null;
+    const cells=typeof VehicleGeometry!=='undefined'?railTraffic(null,INTERLOCK_FRAME_CAPTURE_ENABLED?(rows,served)=>{localSections=rows;localRepresented=served;}:null):null;
+    if(INTERLOCK_FRAME_CAPTURE_ENABLED){
+      const epoch=++interlockFrameEpoch,observations=typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null;
+      const rail=captureInterlockRailFrame(epoch,localSections,cells,observations,localRepresented);
+      const road=typeof Drivers!=='undefined'?Drivers.captureInterlockRoadFrame(renderer,epoch,observations):null;
+      lastInterlockFrame=Object.freeze({epoch,road,rail,priorRoadPose:true,railPreAdvance:true,admissionSupported:false});
+    }
     for(const tr of fleet){
       if(tr.parked)continue;
       const before=pointAt(tr.path,tr.s,tr.dir),dir=tr.dir,s=tr.s,sign=tr.bodySign||1;
