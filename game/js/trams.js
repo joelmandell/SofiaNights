@@ -1356,6 +1356,38 @@ const Trams = (() => {
   function turnback(tr){
     return tr.dir>0?(tr.path.endS??tr.path.len):(tr.path.serviceStart??tr.path.startS??0);
   }
+  // Read actual native offered travel and later movement acknowledgment.
+  // This prerequisite cannot cap, release or select an actor.
+  const INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED=false;
+  let nativeRailOfferActor=null,nativeRailOfferCurrent=null,nativeRailOfferLast=null,nativeRailOfferIdentity=null;
+  function clearNativeRailOffers(){nativeRailOfferActor=null;nativeRailOfferCurrent=null;nativeRailOfferLast=null;nativeRailOfferIdentity=null;}
+  function nativeRailOfferLifecycle(){const t=nativeRailOfferActor,i=nativeRailOfferIdentity;if(t&&(!i||!railCapIdentity(t)||i.generation!==tramPathIdentity(t)||i.path!==t.path||i.dir!==t.dir))clearNativeRailOffers();}
+  function requestNativeRailOffers(tr){
+    if(!INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED||nativeRailOfferActor||!railCapIdentity(tr))return false;
+    nativeRailOfferActor=tr;nativeRailOfferIdentity={generation:tramPathIdentity(tr),path:tr.path,dir:tr.dir};return true;
+  }
+  function nativeRailOfferBegin(tr,dt){
+    if(tr!==nativeRailOfferActor)return;
+    nativeRailOfferCurrent={actor:tr,generation:tramPathIdentity(tr),clock,epoch:INTERLOCK_FRAME_CAPTURE_ENABLED?lastInterlockFrame?.epoch??null:null,dt,s:tr.s,dir:tr.dir,
+      path:tr.path,offered:null,priorDistance:tr.travelDistance||0};
+  }
+  function nativeRailOfferAmount(tr,travel){
+    const q=nativeRailOfferCurrent;
+    if(q?.actor===tr&&q.clock===clock)q.offered=Number.isFinite(travel)&&travel>=0?travel:null;
+  }
+  function nativeRailOfferFinish(tr){
+    const q=nativeRailOfferCurrent;
+    if(!q||q.actor!==tr)return;
+    const actual=(tr.travelDistance||0)-q.priorDistance;
+    nativeRailOfferLast=Object.freeze({key:'rail:'+tr.id,generation:q.generation,sourceClock:q.clock,sourcePreadvanceEpoch:q.epoch,commonPreadvanceFrame:false,temporalCoherenceProven:false,step:q.dt,
+      sourceS:q.s,sourceDir:q.dir,offered:q.offered,actual:Number.isFinite(actual)?actual:null,
+      afterS:tr.s,afterDir:tr.dir,afterGeneration:tramPathIdentity(tr),
+      complete:q.generation!==null&&q.generation===tramPathIdentity(tr)&&q.path===tr.path&&q.dir===tr.dir&&q.offered!==null&&Number.isFinite(actual),
+      capApplied:false,admissionSupported:false});
+    nativeRailOfferCurrent=null;
+  }
+  function nativeRailOfferObservation(){return nativeRailOfferLast;}
+
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
@@ -1409,6 +1441,7 @@ const Trams = (() => {
       if(safe<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason='live-traffic';}
       travel=Math.min(travel,safe);
     }
+    if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferAmount(tr,travel);
     if(INTERLOCK_RAIL_CAP_ENABLED)travel=railCapLimit(tr,travel);
     // Stops are sorted along the path. Visit the first crossed platform
     // in travel order, including a terminal before the direction changes.
@@ -1648,11 +1681,14 @@ const Trams = (() => {
       const road=typeof Drivers!=='undefined'?Drivers.captureInterlockRoadFrame(renderer,epoch,observations):null;
       lastInterlockFrame=Object.freeze({epoch,road,rail,priorRoadPose:true,railPreAdvance:true,admissionSupported:false});
     }
+    if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferLifecycle();
     if(INTERLOCK_RAIL_CAP_ENABLED)railCapPrepare(cells,typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null,dt,INTERLOCK_FRAME_CAPTURE_ENABLED?lastInterlockFrame:null);
     for(const tr of fleet){
       if(tr.parked)continue;
       const before=pointAt(tr.path,tr.s,tr.dir),dir=tr.dir,s=tr.s,sign=tr.bodySign||1;
+      if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferBegin(tr,dt);
       advance(tr,dt,cells,before);
+      if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferFinish(tr);
       if(INTERLOCK_RAIL_CAP_ENABLED)railCapObserve(tr,s,dir);
       // Count consecutive standstill only. A partial advance can apply
       // the brake without stopping, and platform dwell is scheduled.
