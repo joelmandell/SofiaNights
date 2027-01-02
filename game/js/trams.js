@@ -1799,6 +1799,146 @@ return rows;
     }
   }
 
+  function pairedDischargeRoadProof(tr,window,receiver){
+    if(!receiver?.pose||!window?.complete||!railCapIdentity(tr)||window.actorGeneration!==tramPathIdentity(tr)||
+       window.sourceClock!==clock||window.sourceS!==tr.s||window.sourceDir!==tr.dir||
+       ![receiver.pose.x,receiver.pose.y,receiver.pose.ang].every(Number.isFinite))return null;
+    try {
+      const dv=new DataView(new ArrayBuffer(8)),finite=Number.isFinite;
+      function outward(x,dir){if(!finite(x))throw Error('nonfinite arithmetic');if(x===0)return dir*Number.MIN_VALUE;dv.setFloat64(0,x);let b=dv.getBigUint64(0);b+=(x>0)===(dir>0)?1n:-1n;dv.setBigUint64(0,b);return dv.getFloat64(0);}
+      const I=x=>[x,x],O=(l,h)=>[outward(l,-1),outward(h,1)],add=(a,b)=>O(a[0]+b[0],a[1]+b[1]),sub=(a,b)=>O(a[0]-b[1],a[1]-b[0]);
+      const mul=(a,b)=>{const x=[a[0]*b[0],a[0]*b[1],a[1]*b[0],a[1]*b[1]];return O(Math.min(...x),Math.max(...x));};
+      const div=(a,b)=>{if(b[0]<=0)throw Error('normalization-domain');return mul(a,O(1/b[1],1/b[0]));};
+      const absMax=a=>Math.max(Math.abs(a[0]),Math.abs(a[1])),absMin=a=>a[0]<=0&&a[1]>=0?0:Math.min(Math.abs(a[0]),Math.abs(a[1]));
+      const hull=(a,b)=>a?[Math.min(a[0],b[0]),Math.max(a[1],b[1])]:b;
+      const union=(a,b)=>a?[hull(a[0],b[0]),hull(a[1],b[1])]:b;
+      const dot=(a,b)=>add(mul(a[0],b[0]),mul(a[1],b[1]));
+      function normal(v){const xx=mul(I(absMin(v[0])),I(absMin(v[0]))),yy=mul(I(absMin(v[1])),I(absMin(v[1]))),X=mul(I(absMax(v[0])),I(absMax(v[0]))),Y=mul(I(absMax(v[1])),I(absMax(v[1])));const n=O(Math.sqrt(Math.max(0,add(xx,yy)[0])),Math.sqrt(add(X,Y)[1]));if(n[0]<=1e-6)return null;return v.map(q=>div(q,n));}
+      function sampleBounds(p,lo,hi,dir){
+       lo=Math.max(0,Math.min(p.len,lo));hi=Math.max(0,Math.min(p.len,hi));let box=null;
+       let l=0,h=p.cum.length-1;while(l+1<h){const mid=(l+h)>>1;if(p.cum[mid]<lo)l=mid;else h=mid;}
+       for(let i=Math.max(0,l-1);i<p.cum.length-1&&p.cum[i]<=hi;i++){
+        const a=Math.max(p.cum[i],lo),b=Math.min(p.cum[i+1],hi);if(b<a)continue;
+        const len=Math.max(1e-6,p.cum[i+1]-p.cum[i]),z=div(sub([a,b],I(p.cum[i])),I(len)),q=p.tracks?.[i];let c;
+        const exact=[(a-p.cum[i])/len,(b-p.cum[i])/len];if(exact.some(x=>x<0||x>1))return null;
+        const u=[Math.max(0,z[0]),Math.min(1,z[1])];if(u[1]<u[0])return null;
+        if(q){const v=q.forward?u:sub(I(1),u),r=RailGeometry.trackBounds(q.run,Math.max(0,v[0]),Math.min(1,v[1]),q.forward?dir:-dir);if(!r.complete)return null;c=[[r.center[0],r.center[2]],[r.center[1],r.center[3]]];}
+        else {const a0=p.pts[i],b0=p.pts[i+1];c=[0,1].map(k=>add(I(a0[k]),mul(sub(I(b0[k]),I(a0[k])),u)));}
+        box=union(box,c);
+       }return box;
+      }
+      function railBounds(p,lo,hi,dir){
+       const low=p.serviceStart??p.startS??0,high=p.endS??p.len;
+       let c=sampleBounds(p,lo,hi,dir);if(!c)return null;
+       const near=lo-low<=.3+1e-12||high-hi<=.3+1e-12;
+       if(near&&(low>0&&lo-low<=.1+1e-12||high<p.len&&high-hi<=.1+1e-12)){const o=sampleBounds(p,lo,hi,-dir);if(!o)return null;c=union(c,o);}
+       const chords=d=>{const a=sampleBounds(p,outward(lo-axle,-1),outward(hi-axle,1),d),b=sampleBounds(p,outward(lo+axle,-1),outward(hi+axle,1),d);return a&&b?normal(b.map((v,i)=>sub(v,a[i]))):null;};
+       let h=chords(dir);
+       if(near)h=null; // native tip heading blend or degenerate chord: use all headings, never infer orientation
+       // Unresolved direction uses all headings; never certify using a guessed heading.
+       c=c.map(v=>O(v[0]-1e-8,v[1]+1e-8));
+       if(h)h=h.map(v=>O(v[0]-1e-8,v[1]+1e-8));
+       return {c,h};
+      }
+
+      const t=VehicleGeometry.size('tram'),d=VehicleGeometry.size('taxi'),pad=.06,axle=t.l*.63;
+      if(![t.l,t.w,d.l,d.w,axle].every(x=>Number.isFinite(x)&&x>0))throw Error('body-domain');
+      const axis=(p,n)=>{const a=[O(Math.cos(p.ang),Math.cos(p.ang)),O(Math.sin(p.ang),Math.sin(p.ang))];return n?[mul(a[1],I(-1)),a[0]]:a;};
+      function gapBound(center,heading,road,axis,along){
+       const projection=dot(center.map((a,i)=>sub(a,road[i])),axis);
+       let support;
+       if(heading){const perp=[mul(heading[1],I(-1)),heading[0]];
+       support=add(mul(I(t.l+pad),I(absMax(dot(heading,axis)))),mul(I(t.w+pad),I(absMax(dot(perp,axis)))))[1];}
+       else support=outward(Math.hypot(t.l+pad,t.w+pad)+1e-8,1);
+       return sub(I(absMin(projection)),add(I(support),I((along?d.l:d.w)+pad+1e-8)))[0];
+      }
+      function separation(b,a){
+       const c=[O(a.p.x,a.p.x),O(a.p.y,a.p.y)];
+       let g=Math.max(gapBound(b.c,b.h,c,a.u,true),gapBound(b.c,b.h,c,a.v,false));
+       if(b.h){
+        const delta=b.c.map((q,i)=>sub(q,c[i])),w=[mul(b.h[1],I(-1)),b.h[0]];
+        // Each actual chord orientation is unit length. The moving axis is
+        // enclosed component-wise; interval dot bounds remain conservative
+        // despite dependency. Symmetric cab sign has no effect on support.
+        for(const [axis,extent] of [[b.h,t.l],[w,t.w]]){
+         const roadSupport=add(mul(I(d.l+pad),I(absMax(dot(a.u,axis)))),mul(I(d.w+pad),I(absMax(dot(a.v,axis)))))[1];
+         const q=sub(I(absMin(dot(delta,axis))),add(I(roadSupport),I(extent+pad+1e-8)))[0];
+         g=Math.max(g,q);
+        }
+       }
+       return g;
+      }
+
+
+
+      const a={p:receiver.pose,u:axis(receiver.pose,0),v:axis(receiver.pose,1)};
+      let visits=0,minGap=Infinity;
+      function visit(lo,hi,depth){
+        if(++visits>12000)return false;
+        const b=railBounds(tr.path,lo,hi,tr.dir),gap=b?separation(b,a):-Infinity;
+        if(gap>1e-8){minGap=Math.min(minGap,gap);return true;}
+        const mid=(lo+hi)/2;
+        return depth<7&&lo<mid&&mid<hi&&visit(lo,mid,depth+1)&&visit(mid,hi,depth+1);
+      }
+      if(!window.rows.length||!window.rows.every(r=>visit(r.lo,r.hi,0)))return null;
+      return Object.freeze({rows:window.rows.length,visits,minGap});
+    }catch(_err){return null;}
+  }
+
+  // Controlled withdrawal to two actual native platform boundaries.
+  // The stationary road lease is retained; no further road grant exists.
+  const INTERLOCK_PAIRED_DISCHARGE_ENABLED=false;
+  function pairedDischargeSource(p,road,ackEpoch){
+    const q=p?.rolling,a=p?.caps?.[0],b=p?.caps?.[1];
+    return !!q&&!!a&&!!b&&q.arrival&&q.incomingAck&&pairedRollingCurrent(p)&&
+      road?.valid&&road.receiverOnly&&road.ownerCount===0&&road.receiverAck===q.receiver&&
+      q.actor===b.actor&&q.actor.at===q.stop&&q.actor.s===q.stop.s&&q.actor.dwell>0&&
+      a.ack===q.incomingAck&&a.latest?.epoch===ackEpoch&&a.latest.generation===a.generation&&
+      a.latest.afterS===a.actor.s&&a.heldEpoch===ackEpoch&&Math.abs(a.actor.s-a.target)<=1e-10&&
+      !p.raw.some(r=>r.tr===a.actor)&&!pairedDetectorIntervals(a.actor,a.actor.s-q.radius,a.actor.s+q.radius).length;
+  }
+  function pairedDischargePlan(p,road){
+    if(!INTERLOCK_PAIRED_DISCHARGE_ENABLED||!pairedDischargeSource(p,road,p.epoch-1))return null;
+    const plans=[];
+    for(const k of p.caps){
+      const tr=k.actor,stop=tr.path.stops.filter(st=>(st.s-tr.s)*tr.dir>1e-8).sort((a,b)=>(a.s-b.s)*tr.dir)[0],
+        travel=stop?(stop.s-tr.s)*tr.dir:null,tip=turnback(tr);
+      if(!railCapIdentity(tr)||!stop||!(travel>0&&travel<=32)||(tip-stop.s)*tr.dir<=1e-8)return null;
+      const window=previewTramBodyWindow(tr,0,travel);
+      if(!window.complete||window.windowStart!==tr.s||window.windowEnd!==stop.s||
+         window.actorGeneration!==tramPathIdentity(tr)||window.sourceClock!==clock||
+         window.sourceS!==tr.s||window.sourceDir!==tr.dir)return null;
+      const separation=pairedDischargeRoadProof(tr,window,road.receiverAck);
+      if(!separation)return null;
+      plans.push({actor:tr,generation:tramPathIdentity(tr),path:tr.path,dir:tr.dir,stop,start:tr.s,startTravel:tr.travelDistance||0,
+        window,separation,firstMotion:null,arrival:null,nativeRequests:new Set()});
+    }
+    if(!pairedBoxesDisjoint(plans[0].window.rows.map(r=>r.box),plans[1].window.rows.map(r=>r.box)))return null;
+    return {receiver:road.receiverAck,sourceEpoch:p.epoch,priorAck:p.caps[0].latest,plans};
+  }
+  function pairedDischargeCurrent(p){
+    const q=p.discharge;
+    return !!q&&q.plans.length===2&&q.plans.every((r,i)=>{
+      const t=r.actor;
+      return t===p.caps[i].actor&&railCapIdentity(t)&&r.path===t.path&&r.generation===tramPathIdentity(t)&&
+        r.dir===t.dir&&Number.isFinite(t.travelDistance)&&(t.s-r.start)*r.dir>=0&&(r.stop.s-t.s)*r.dir>=0&&
+        Math.abs(t.travelDistance-r.startTravel-(t.s-r.start)*r.dir)<=1e-8;
+    });
+  }
+  function pairedDischargeAck(p,tr,s,dir){
+    const q=p.discharge,r=q.plans.find(v=>v.actor===tr);
+    if(!r||!pairedDischargeCurrent(p)||dir!==tr.dir||(tr.s-s)*dir<0)throw Error('controlled discharge native movement invalid');
+    const moved=(tr.s-s)*dir;
+    if(moved>1e-8&&!r.firstMotion)r.firstMotion=Object.freeze({epoch:p.epoch,clock,from:s,to:tr.s,moved,capApplied:false});
+    if(tr.s===r.stop.s&&!r.arrival){
+      if(!r.firstMotion||tr.at!==r.stop||!(tr.dwell>0)||Math.abs((tr.travelDistance||0)-r.startTravel-(r.stop.s-r.start)*r.dir)>1e-8)
+        throw Error('controlled discharge native platform invalid');
+      r.arrival=Object.freeze({epoch:p.epoch,clock,s:tr.s,dir:tr.dir,dwell:tr.dwell,platformVisit:tr.platformVisit??null,
+        stop:r.stop.n??null,measuredTravel:(tr.travelDistance||0)-r.startTravel,nativeRequests:Object.freeze([...r.nativeRequests])});
+    }
+    if(q.plans.every(v=>v.arrival&&v.actor.at===v.stop&&v.actor.dwell>0))p.status='discharge-arrived';
+  }
+
   function pairedPrepare(cells,R,observations,dt){
     const frame=lastInterlockFrame;
     if(!INTERLOCK_PAIRED_RAIL_ENABLED)return;
@@ -1847,12 +1987,26 @@ return rows;
     }
     const p=pairedRail;
     if(p.status==='refused')return;
-    if(p.status==='fault'||p.status==='rolling-arrived'||p.status==='fan-arrived'&&!INTERLOCK_PAIRED_ROLLING_ENABLED||p.status==='region-arrived'&&!INTERLOCK_FAN_RAIL_TRAVEL_ENABLED||p.status==='old-return-arrived'&&!INTERLOCK_PAIRED_REGION_ENABLED||p.status==='old-platform-arrived'&&!INTERLOCK_PAIRED_TURNBACK_ENABLED)throw Error('controlled paired rail fault or platform boundary reached');
-    if(!(p.status==='rolling'?pairedRollingCurrent(p):['fan-road','fan-arrived'].includes(p.status)?pairedFanRailCurrent(p):['region','region-arrived'].includes(p.status)?pairedRegionCurrent(p):['old-return','old-return-arrived'].includes(p.status)?pairedReturnCurrent(p):p.caps.every(pairedRailSame))){p.status='fault';throw Error('controlled paired rail generation drift');}
+    if(p.status==='fault'||p.status==='discharge-arrived'||p.status==='rolling-arrived'&&!INTERLOCK_PAIRED_DISCHARGE_ENABLED||p.status==='fan-arrived'&&!INTERLOCK_PAIRED_ROLLING_ENABLED||p.status==='region-arrived'&&!INTERLOCK_FAN_RAIL_TRAVEL_ENABLED||p.status==='old-return-arrived'&&!INTERLOCK_PAIRED_REGION_ENABLED||p.status==='old-platform-arrived'&&!INTERLOCK_PAIRED_TURNBACK_ENABLED)throw Error('controlled paired rail fault or platform boundary reached');
+    if(!(p.status==='discharge'?pairedDischargeCurrent(p):['rolling','rolling-arrived'].includes(p.status)?pairedRollingCurrent(p):['fan-road','fan-arrived'].includes(p.status)?pairedFanRailCurrent(p):['region','region-arrived'].includes(p.status)?pairedRegionCurrent(p):['old-return','old-return-arrived'].includes(p.status)?pairedReturnCurrent(p):p.caps.every(pairedRailSame))){p.status='fault';throw Error('controlled paired rail generation drift');}
     const [a,b]=p.caps,old=b.actor,dim=VehicleGeometry.size('tram'),radius=Math.hypot(dim.l+.03,dim.w+.03)+1e-8;
     p.raw=all;p.epoch=frame.epoch;p.dt=dt;p.rawClock=clock;
     if(!all.some(q=>q.tr===old)&&(old.s-p.oldExit)*old.dir>=0)p.oldDrained=true;
     const roadState=Drivers.pairedRoadState();
+    if(p.status==='rolling-arrived'){
+      const plan=pairedDischargePlan(p,roadState);
+      if(!plan)throw Error('controlled discharge compatible source unavailable');
+      p.discharge=plan;p.status='discharge';
+      for(const k of p.caps){k.attempt=null;k.heldEpoch=null;k.ack=null;k.latest=null;k.applied=false;}
+    }
+    if(p.status==='discharge'){
+      const q=p.discharge;
+      if(!pairedDischargeCurrent(p)||!roadState?.valid||!roadState.receiverOnly||roadState.ownerCount!==0||roadState.receiverAck!==q.receiver||
+         q.plans.some(r=>r.arrival&&(r.actor.at!==r.stop||!(r.actor.dwell>p.dt))))
+        throw Error('controlled discharge current source lost');
+      for(const r of q.plans)for(const row of all)if(row.tr===r.actor)r.nativeRequests.add(row.arm);
+      p.permit=null;return;
+    }
     if(p.status==='fan-arrived'){
       const plan=pairedRollingPlan(p,roadState);
       if(!plan)throw Error('controlled rolling compatible source stage unavailable');
@@ -1964,6 +2118,10 @@ return rows;
   function pairedRailLimit(tr,travel){
     const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
     if(!k||p.status==='refused')return travel;
+    if(p.status==='discharge'){
+      if(!pairedDischargeCurrent(p))throw Error('controlled discharge native limit identity');
+      return travel;
+    }
     if(p.status==='rolling'&&tr===p.rolling.actor){
       if(!pairedRollingCurrent(p))throw Error('controlled rolling old native limit identity');
       return travel;
@@ -2000,6 +2158,7 @@ return rows;
   function pairedRailAck(tr,s,dir){
     const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
     if(!k)return;
+    if(p.status==='discharge'){pairedDischargeAck(p,tr,s,dir);return;}
     if(p.status==='rolling'&&tr===p.rolling.actor){pairedRollingAck(p,tr,s,dir);pairedRollingComplete(p);return;}
     if(p.status==='fan-road'&&tr===p.fan.actor){pairedFanRailAck(p,tr,s,dir);return;}
     if(p.status==='rolling'){
@@ -2048,7 +2207,7 @@ return rows;
   function pairedRailObservation(){
     const p=pairedRail;return p?Object.freeze({status:p.status,reason:p.reason,firstTarget:p.firstTarget??null,
       secondTarget:p.secondTarget??null,oldDrained:!!p.oldDrained,firstReceiver:p.firstReceiver??null,
-      epoch:p.epoch??null,oldExit:p.oldExit??null,rolling:p.rolling?Object.freeze({sourceEpoch:p.rolling.sourceEpoch,target:p.rolling.target,incomingStart:p.rolling.incomingStart,radius:p.rolling.radius,firstMotion:p.rolling.firstMotion,reversal:p.rolling.reversal,firstReverse:p.rolling.firstReverse,arrival:p.rolling.arrival,incomingFirstMotion:p.rolling.incomingFirstMotion,incomingAck:p.rolling.incomingAck,rows:p.rolling.rows.length}):null,fan:p.fan?Object.freeze({sourceEpoch:p.fan.sourceEpoch,generation:p.fan.generation,start:p.fan.start,target:p.fan.stop.s,firstMotion:p.fan.firstMotion,roadArrival:p.fan.roadArrival,arrival:p.fan.arrival}):null,region:p.region?Object.freeze({sourceEpoch:p.region.sourceEpoch,generation:p.region.generation,start:p.region.start,target:p.region.stop.s,firstMotion:p.region.firstMotion,sectionExit:p.region.sectionExit,roadArrival:p.region.roadArrival,arrival:p.region.arrival}):null,returnPlan:p.returnPlan?Object.freeze({generation:p.returnPlan.generation,tip:p.returnPlan.tip,start:p.returnPlan.start,reversal:p.returnPlan.reversal,firstReverse:p.returnPlan.firstReverse,arrival:p.returnPlan.arrival}):null,platform:p.platform?Object.freeze({generation:p.platform.generation,start:p.platform.start,target:p.platform.stop.s,firstMotion:p.platform.firstMotion,arrival:p.platform.arrival}):null,
+      epoch:p.epoch??null,oldExit:p.oldExit??null,discharge:p.discharge?Object.freeze({sourceEpoch:p.discharge.sourceEpoch,priorAck:p.discharge.priorAck,plans:Object.freeze(p.discharge.plans.map(r=>Object.freeze({id:r.actor.id,generation:r.generation,start:r.start,target:r.stop.s,firstMotion:r.firstMotion,arrival:r.arrival,separation:r.separation})))}):null,rolling:p.rolling?Object.freeze({sourceEpoch:p.rolling.sourceEpoch,target:p.rolling.target,incomingStart:p.rolling.incomingStart,radius:p.rolling.radius,firstMotion:p.rolling.firstMotion,reversal:p.rolling.reversal,firstReverse:p.rolling.firstReverse,arrival:p.rolling.arrival,incomingFirstMotion:p.rolling.incomingFirstMotion,incomingAck:p.rolling.incomingAck,rows:p.rolling.rows.length}):null,fan:p.fan?Object.freeze({sourceEpoch:p.fan.sourceEpoch,generation:p.fan.generation,start:p.fan.start,target:p.fan.stop.s,firstMotion:p.fan.firstMotion,roadArrival:p.fan.roadArrival,arrival:p.fan.arrival}):null,region:p.region?Object.freeze({sourceEpoch:p.region.sourceEpoch,generation:p.region.generation,start:p.region.start,target:p.region.stop.s,firstMotion:p.region.firstMotion,sectionExit:p.region.sectionExit,roadArrival:p.region.roadArrival,arrival:p.region.arrival}):null,returnPlan:p.returnPlan?Object.freeze({generation:p.returnPlan.generation,tip:p.returnPlan.tip,start:p.returnPlan.start,reversal:p.returnPlan.reversal,firstReverse:p.returnPlan.firstReverse,arrival:p.returnPlan.arrival}):null,platform:p.platform?Object.freeze({generation:p.platform.generation,start:p.platform.start,target:p.platform.stop.s,firstMotion:p.platform.firstMotion,arrival:p.platform.arrival}):null,
       caps:Object.freeze(p.caps.map(k=>Object.freeze({generation:k.generation,target:k.target,s:k.actor.s,ack:k.ack,latest:k.latest,heldEpoch:k.heldEpoch??null})))}):null;
   }
 
