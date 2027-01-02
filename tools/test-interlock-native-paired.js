@@ -4,10 +4,10 @@ const anchor='    build, update, seed, phase,',railAnchor='    __fleet:()=>fleet
 function once(s,a,b){assert.equal(s.split(a).length,2,a);return s.replace(a,b);}
 function run(body){
  let code=fixture.code;
- for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED','INTERLOCK_PAIRED_REGION_ROAD_ENABLED','INTERLOCK_PAIRED_REGION_ENABLED','INTERLOCK_FAN_MODE_ENABLED','INTERLOCK_FAN_GEOMETRY_ENABLED','INTERLOCK_FAN_LOCK_ENABLED','INTERLOCK_FAN_TRAVEL_ENABLED','INTERLOCK_FAN_RAIL_TRAVEL_ENABLED','INTERLOCK_PAIRED_ROLLING_ENABLED','INTERLOCK_PAIRED_DISCHARGE_ENABLED'])
+ for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED','INTERLOCK_PAIRED_REGION_ROAD_ENABLED','INTERLOCK_PAIRED_REGION_ENABLED','INTERLOCK_FAN_MODE_ENABLED','INTERLOCK_FAN_GEOMETRY_ENABLED','INTERLOCK_FAN_LOCK_ENABLED','INTERLOCK_FAN_TRAVEL_ENABLED','INTERLOCK_FAN_RAIL_TRAVEL_ENABLED','INTERLOCK_PAIRED_ROLLING_ENABLED','INTERLOCK_PAIRED_DISCHARGE_ENABLED','INTERLOCK_LOCAL_RESOURCE_ENABLED','INTERLOCK_LOCAL_RAIL_RESOURCE_ENABLED'])
  code=once(code,'const '+flag+'=false;','const '+flag+'=true;');
- code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__fanMode:pairedFanMode,__fanModeCurrent:pairedFanModeCurrent,__fanMember:pairedFanChoiceMember,__fanGeometry:pairedFanGeometry,__fanGeometryCurrent:pairedFanGeometryCurrent,__fanFit:pairedFanCommonFit,__pathGeometry:pairedPathGeometry,__fanLockOffer:pairedFanLockOffer,__fanLockPreflight:pairedFanLockPreflight,__fanLockObservation:pairedFanLockObservation,__fanLockLifecycle:pairedFanLockLifecycle,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedEndpoint:pairedCompositeEndpointContains,__pairedBodyBounds:interlockRoadBodyBounds,__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
- code=once(code,railAnchor,railAnchor+' __paired:pairedRailObservation,__dischargeSource:(road)=>pairedDischargeSource(pairedRail,road,pairedRail.epoch),__entryExit:railCapEntryExit,__pathGeneration:tramPathIdentity,__requestAt:pairedDetectorIntervals,');
+ code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__fanMode:pairedFanMode,__fanModeCurrent:pairedFanModeCurrent,__fanMember:pairedFanChoiceMember,__fanGeometry:pairedFanGeometry,__fanGeometryCurrent:pairedFanGeometryCurrent,__fanFit:pairedFanCommonFit,__pathGeometry:pairedPathGeometry,__localPath:localResourcePath,__localRoad:localResourceRoadObservation,__localClaim:localResourceClaimFits,__fanLockOffer:pairedFanLockOffer,__fanLockPreflight:pairedFanLockPreflight,__fanLockObservation:pairedFanLockObservation,__fanLockLifecycle:pairedFanLockLifecycle,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedEndpoint:pairedCompositeEndpointContains,__pairedBodyBounds:interlockRoadBodyBounds,__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
+ code=once(code,railAnchor,railAnchor+' __paired:pairedRailObservation,__localRail:localRailObservation,__localRailPath:localRailPath,__dischargeSource:(road)=>pairedDischargeSource(pairedRail,road,pairedRail.epoch),__entryExit:railCapEntryExit,__pathGeneration:tramPathIdentity,__requestAt:pairedDetectorIntervals,');
  return new Function('assert',fixture.prefix+code+'\n'+body)(assert);
 }
 const setup=`
@@ -18,7 +18,7 @@ const api=Drivers.__roundTest(),find=id=>api.edges.find(e=>e.stableId==='osm:'+i
 const upPrev=find('936872662'),up=find('749217714'),route='936872668 442347182 630209977 904431778 287247457 630209981 1054414078 22878513'.split(' ').map(find);
 assert(upPrev&&up&&route.every(Boolean));for(let i=1;i<route.length;i++)assert.equal(route[i-1].b,route[i].a);
 const cars=Drivers.fleet,buses=Drivers.buses;assert(cars.length&&Array.isArray(buses));
-const [c]=cars;cars.splice(1);buses.splice(0);assert.equal(Drivers.__activePedestrianClaims(),0);
+const [c,donorRoad]=cars;assert(donorRoad);cars.splice(1);buses.splice(0);assert.equal(Drivers.__activePedestrianClaims(),0);
 const goal=route.at(-1).b,stageS=2.072213749463703;
 function placeInitial(a,e,prev,next,s,v,remaining){
 const lane=api.laneOffset(e,0,'taxi'),prevLane=api.laneOffset(prev,0,'taxi');
@@ -33,7 +33,7 @@ SofiaLive.simulationRows=[];
 const rails=Trams.__fleet(),incoming=rails.find(t=>t.route.id==='TM30'&&t.route.paths.indexOf(t.path)===1),
 old=rails.find(t=>t.route.id==='TM25'&&t.route.paths.indexOf(t.path)===0);
 assert(incoming&&old&&old.path.terminal);
-rails.splice(0);
+const donorRails=rails.slice();rails.splice(0);
 placeInitial(c,up,upPrev,route[0],1.5,.59,route);
 Drivers.__indexVehicles();
 let token=null,request=null,drain=null,staged=null,held=0;
@@ -72,16 +72,32 @@ incoming.dir=1;const ie=Trams.__entryExit(incoming);assert(ie);
 const source=ie.entry-(.3+2*radius)-8;
 assert(!Trams.__requestAt(incoming,source).length);init(incoming,source,1);rails.push(incoming,old);
 const pose=t=>{const p=Trams.__pointAt(t.path,t.s,t.dir);return {x:p.x,y:p.y,ang:Math.atan2(p.dy*t.dir,p.dx*t.dir)};};
-const initial=[incoming.s,old.s],events=[];let last=null,entered=false,firstReceiver=null,railRestage=null,reason=null,retarget=null,secondReceiver=null,compositeEntry=null,platformArrival=null,returnArrival=null,regionArrival=null,regionRoad=null,regionNegatives=false,previousRailRows=null,fanFamily=null,fanArrival=null,fanEntered=false,rollingArrival=null,dischargeArrival=null,dischargeNegatives=false;
+const initial=[incoming.s,old.s],events=[];let last=null,entered=false,firstReceiver=null,railRestage=null,reason=null,retarget=null,secondReceiver=null,compositeEntry=null,platformArrival=null,returnArrival=null,regionArrival=null,regionRoad=null,regionNegatives=false,previousRailRows=null,fanFamily=null,fanArrival=null,fanEntered=false,rollingArrival=null,dischargeArrival=null,dischargeNegatives=false,mixedOffer=null,mixedArrival=null,mixedDonor=null;
 for(let n=0;n<7000;n++){
  previousRailRows=R.networkTrams;
  game.vt+=.05;Trams.update(.05,R);R.networkTrams=Trams.list();
  Drivers.update(.05,R);
- assert.equal(cars.length,1);assert.equal(buses.length,0);assert.equal(rails.length,2);
+ assert.equal(cars.length,mixedOffer?2:1);assert.equal(buses.length,0);assert.equal(rails.length,mixedOffer?3:2);
  const p=Drivers.place(c);assert(Drivers.__roadClear(c.kind,p.x,p.y,p.ang));
  for(const t of rails)assert(!VehicleGeometry.vehicleFootprintsOverlap('taxi',p,'tram',pose(t),.06),'actual padded road/rail contact');
  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(incoming),'tram',pose(old),.03),'actual padded rail contact');
  const q=Trams.__paired(),road=Drivers.pairedRoadState();
+ if(mixedOffer){
+   assert(Drivers.__roadClear(donorRoad.kind,Drivers.place(donorRoad).x,Drivers.place(donorRoad).y,Drivers.place(donorRoad).ang));
+   for(const a of cars)for(const tr of rails)assert(!VehicleGeometry.vehicleFootprintsOverlap(a.kind,Drivers.place(a),'tram',pose(tr),.06));
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),donorRoad.kind,Drivers.place(donorRoad),.06));
+   for(let j=0;j<rails.length;j++)for(let k=j+1;k<rails.length;k++)assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(rails[j]),'tram',pose(rails[k]),.03));
+   const rr=Drivers.__localRoad(),lr=Trams.__localRail();assert(rr&&lr&&Trams.localResourcePermission(mixedOffer,R.networkTrams));
+   assert(!Trams.localResourcePermission({...mixedOffer},R.networkTrams)&&!Trams.localResourcePermission(mixedOffer,R.networkTrams.map(v=>({...v}))));
+   assert(!Drivers.__localClaim({...donorRoad},'unknown',0,null));
+   assert(!Drivers.__localClaim(donorRoad,'unknown',0,null));
+   if(rr.plans.every(r=>r.arrival)&&lr.plans.every(r=>r.firstMotion?.moved>0)){
+     assert(rr.plans.every(r=>r.claims.some(v=>v.releasedAt>=v.clearAt-1e-8)&&r.distance>r.sourceDistance));
+     assert(rr.plans[0].id===c.id&&rr.plans[1].id===donorRoad.id&&lr.plans.some(r=>r.id===mixedDonor.id));
+     mixedArrival={n,road:rr,rail:lr};break;
+   }
+   continue;
+ }
  if(q?.status==='region'&&road?.status==='composite'&&!regionNegatives){
   const offer=road.composite;assert(offer?.repeat&&Trams.pairedCompositePermission(offer,R.networkTrams));
   const p=offer.proof,[lo,hi]=p.receiverStation;
@@ -267,12 +283,47 @@ for(let n=0;n<7000;n++){
      assert(a.arrival.measuredTravel>0&&b.arrival.measuredTravel>0&&incoming.at?.s===incoming.s&&old.at?.s===old.s&&incoming.dwell>0&&old.dwell>0);
      assert(incoming.s===a.target&&old.s===b.target&&incoming.s>rollingArrival.incoming);
      dischargeArrival={n,...q.discharge,receiver:road.receiverAck};
-     break;
+     mixedOffer=Drivers.localResourceHandoff();assert(mixedOffer&&mixedOffer.proof.complete);
+     const oldPlans=rails.map(Trams.__localRailPath);assert(oldPlans.every(Boolean));
+     const railBoxes=oldPlans.flatMap(r=>r.rows.map(x=>x.box)),roadBoxes=mixedOffer.proof.rows.concat([mixedOffer.proof.receiver]);
+     const disjoint=(a,b)=>a.every(x=>b.every(y=>x[2]<y[0]||y[2]<x[0]||x[3]<y[1]||y[3]<x[1]));
+     // Controlled setup only: restore an actual registered native donor,
+     // source-scan its own path; no fake rail path or ownership insertion.
+     for(const tr of donorRails){
+       if(rails.includes(tr)||tr.parked||tr.finishing||tr.gone||tr.source!=='sim')continue;
+       rails.push(tr);const r=Trams.__localRailPath(tr);
+       if(r&&r.travel/tr.speed+tr.dwell+9>40&&disjoint(r.rows.map(x=>x.box),railBoxes.concat(roadBoxes))){mixedDonor=tr;railBoxes.push(...r.rows.map(x=>x.box));break;}
+       rails.pop();
+     }
+     assert(mixedDonor,'no actual disjoint donor rail horizon');
+     // Actual native road donor uses source legal connected route at
+     // controlled placement. The runtime later calls normal nextEdge.
+     cars.push(donorRoad);let donorProof=null,attempts=0;
+     outer:for(const e of api.edges){
+       if(attempts>=1000)break;
+       if(e.closed||e.round||e.custom||e.len<1||!e.b.junction||e.b.signal||e.lanes!==1||
+          e.a.y<60||e.b.y<60)continue;
+       const prev=e.a.incoming.find(v=>v!==e.twin&&!v.closed&&!v.round&&!v.custom);if(!prev)continue;
+       for(const next of e.b.out)for(const last of next.b.out){
+         if(++attempts>1000)break outer;
+         if(next===e.twin||last===next.twin||new Set([e,next,last]).size!==3||last.len<1.6||last.b.out.length===0||
+            [next,last].some(v=>v.closed||v.round||v.custom||v.lanes!==1||v.b.y<60))continue;
+         const onward=last.b.out.find(v=>v!==last.twin&&!v.closed&&!v.round&&!v.custom&&![e.a,e.b,next.b,last.b].includes(v.b));
+         if(!onward)continue;
+         placeInitial(donorRoad,e,prev,next,Math.max(0,e.len-.8),.44,[next,last,onward]);
+         donorRoad.goal=onward.b;donorRoad.routeMisses=0;donorRoad.retryRouteAt=0;
+         const p=Drivers.__localPath(donorRoad);
+         if(p&&disjoint(p.rows.concat([p.receiver]),railBoxes.concat(roadBoxes))){donorProof=p;break outer;}
+       }
+     }
+     assert(donorProof,'no actual unrelated donor road route');
+     Drivers.__indexVehicles();
+     console.log('LOCAL MIXED setup '+JSON.stringify({road:donorRoad.id,route:donorProof.route.map(e=>e.stableId),rail:mixedDonor.id,attempts}));
    }
  }
 }
 const end=Trams.__paired(),road=Drivers.pairedRoadState();
-return {request,drain,staged,initial,events,entered,firstReceiver,retarget,compositeEntry,secondReceiver,railRestage,platformArrival,returnArrival,regionRoad,regionArrival,regionNegatives,fanEntered,fanArrival,rollingArrival,dischargeNegatives,dischargeArrival,reason,end,road:road&&{status:road.status,ownerCount:road.ownerCount,edge:road.edge,s:road.s,distance:road.distance},controlledPairComplete:!!railRestage&&!!retarget&&!!secondReceiver&&!!platformArrival&&!!returnArrival&&!!regionRoad&&!!regionArrival&&fanEntered&&!!fanArrival&&!!rollingArrival&&dischargeNegatives&&!!dischargeArrival,productionAdmission:false};
+return {request,drain,staged,initial,events,entered,firstReceiver,retarget,compositeEntry,secondReceiver,railRestage,platformArrival,returnArrival,regionRoad,regionArrival,regionNegatives,fanEntered,fanArrival,rollingArrival,dischargeNegatives,dischargeArrival,mixedArrival,reason,end,road:road&&{status:road.status,ownerCount:road.ownerCount,edge:road.edge,s:road.s,distance:road.distance},controlledPairComplete:!!railRestage&&!!retarget&&!!secondReceiver&&!!platformArrival&&!!returnArrival&&!!regionRoad&&!!regionArrival&&fanEntered&&!!fanArrival&&!!rollingArrival&&dischargeNegatives&&!!dischargeArrival&&!!mixedArrival,productionAdmission:false};
 `);
 for(const [key,value] of Object.entries(actual))if(key!=='end')console.log('NATIVE PAIRED '+key+' '+JSON.stringify(value));
 if(!actual.controlledPairComplete){console.log('NATIVE PAIRED REFUSAL '+JSON.stringify({reason:actual.reason??actual.end?.reason??'bounded-progress-incomplete',positive:false}));process.exitCode=1;}

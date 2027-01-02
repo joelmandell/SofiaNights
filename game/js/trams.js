@@ -1939,6 +1939,99 @@ return rows;
     if(q.plans.every(v=>v.arrival&&v.actor.at===v.stop&&v.actor.dwell>0))p.status='discharge-arrived';
   }
 
+  // Controlled finite local resource handoff. No new rail cap exists;
+  // every relevant native movement remains governed by railTraffic.
+  const INTERLOCK_LOCAL_RAIL_RESOURCE_ENABLED=false;
+  let localRailResource=null;
+  function localRailPath(tr){
+    if(!railCapIdentity(tr))return null;
+    const tip=turnback(tr),next=tr.path.stops.filter(st=>(st.s-tr.s)*tr.dir>1e-8).sort((a,b)=>(a.s-b.s)*tr.dir)[0],
+      reverse=!(next&&(tip-next.s)*tr.dir>1e-8),stop=reverse?tr.path.stops.filter(st=>(st.s-tip)*(-tr.dir)>1e-8).sort((a,b)=>(b.s-a.s)*tr.dir)[0]:next,
+      travel=reverse?(tip-tr.s)*tr.dir:(next.s-tr.s)*tr.dir,afterTravel=reverse&&stop?(stop.s-tip)*(-tr.dir):0;
+    if(!stop||!(travel>0&&travel<=32)||reverse&&!(afterTravel>0&&afterTravel<=32))return null;
+    const w=previewTramBodyWindow(tr,0,travel),after=reverse?previewTramTurnbackWindow(tr,0,afterTravel):null;
+    if(!w.complete||w.actorGeneration!==tramPathIdentity(tr)||w.sourceClock!==clock||w.sourceS!==tr.s||w.sourceDir!==tr.dir||
+       w.windowStart!==tr.s||w.windowEnd!==(reverse?tip:stop.s)||reverse&&(!after.complete||after.actorGeneration!==w.actorGeneration||
+       after.sourceClock!==clock||after.sourceS!==tr.s||after.sourceDir!==tr.dir||after.geometryS!==tip||after.geometryDir!==-tr.dir||
+       after.windowStart!==tip||after.windowEnd!==stop.s))return null;
+    return {actor:tr,generation:w.actorGeneration,path:tr.path,dir:tr.dir,start:tr.s,startTravel:tr.travelDistance||0,
+      tip,stop,travel,afterTravel,window:w,after,rows:Object.freeze(w.rows.concat(after?.rows??[])),
+      reversal:null,firstMotion:null,arrival:null,requests:new Set()};
+  }
+  function localRailCurrent(q,r){
+    const tr=r.actor,dir=r.reversal?-r.dir:r.dir,from=r.reversal?r.tip:r.start,to=r.after&&!r.reversal?r.tip:r.stop.s,
+      measured=(r.reversal?r.travel:0)+(tr.s-from)*dir;
+    return fleet.includes(tr)&&railCapIdentity(tr)&&tr.path===r.path&&tramPathIdentity(tr)===r.generation&&tr.dir===dir&&
+      (tr.s-from)*dir>=0&&(to-tr.s)*dir>=0&&Number.isFinite(tr.travelDistance)&&Math.abs(tr.travelDistance-r.startTravel-measured)<=1e-8;
+  }
+  function localRailPrepare(cells,R,observations,dt){
+    if(!INTERLOCK_LOCAL_RAIL_RESOURCE_ENABLED)return false;
+    const frame=lastInterlockFrame,p=pairedRail;
+    if(!localRailResource&&p?.status!=='discharge-arrived')return false;
+    if(!Number.isFinite(dt)||dt<=0||dt>.05||!frame?.rail.observationComplete||!frame.road?.observationComplete||
+       frame.rail.railClock!==clock||!Number.isFinite(frame.road.roadClock)||!Array.isArray(observations)||observations.length||
+       fleet.length!==3||!fleet.every(t=>railCapIdentity(t)&&!cells?.interlockRepresented?.(t))||
+       !Array.isArray(cells?.interlockRawRequests)||cells.interlockRawRequests.length>1024||
+       cells.interlockRawRequests.some(r=>!fleet.includes(r.tr)||!Number.isFinite(r.room)||!Number.isFinite(r.arrival)||typeof r.arm!=='string')||
+       frame.road.counts.cars!==2||frame.road.counts.buses||frame.road.counts.peds||frame.road.counts.visibleRoad||frame.road.counts.liveRows)
+      throw Error('controlled local resource roster unavailable');
+    if(!localRailResource){
+      if(!p.discharge?.plans.every(r=>r.arrival&&r.actor.at===r.stop&&r.actor.s===r.stop.s&&r.actor.dwell>0)||
+         !pairedDischargeCurrent(p)||p.caps.some(k=>k.ack||k.latest||k.heldEpoch!==null))
+        throw Error('controlled local resource prior native discharge invalid');
+      const offer=Drivers.localResourcePendingOffer(),road=Drivers.localResourceSource(offer,R,frame.epoch);
+      if(!road||offer.source!==p.discharge.receiver)throw Error('controlled local resource road source unavailable');
+      const plans=fleet.map(localRailPath);
+      if(plans.some(r=>!r)||plans.some((r,i)=>plans.slice(i+1).some(q=>!pairedBoxesDisjoint(r.rows.map(x=>x.box),q.rows.map(x=>x.box))))||
+         road.plans.some(r=>plans.some(q=>!pairedBoxesDisjoint(r.p.rows.concat([r.p.receiver]),q.rows.map(x=>x.box)))))
+        throw Error('controlled local resource disjoint source unavailable');
+      // Both road paths and every real rail path are proved before
+      // retiring the old closed controller. Existing native owner rows
+      // are not changed and no new cap is installed.
+      if(!Drivers.localResourceAccept(road))throw Error('controlled local resource handoff refused');
+      localRailResource={offer,plans,epoch:frame.epoch,roadClock:frame.road.roadClock,sourceEpoch:frame.epoch};
+      pairedRail=null;
+    }
+    const q=localRailResource;
+    if(q.plans.length!==fleet.length||!q.plans.every(r=>localRailCurrent(q,r))||
+       q.plans.some(r=>r.arrival&&(r.actor.at!==r.stop||!(r.actor.dwell>dt))))
+      throw Error('controlled local resource native horizon ended');
+    q.epoch=frame.epoch;q.roadClock=frame.road.roadClock;
+    for(const r of q.plans)for(const row of cells.interlockRawRequests)if(row.tr===r.actor)r.requests.add(row.arm);
+    return true;
+  }
+  function localRailAck(tr,s,dir){
+    const q=localRailResource,r=q?.plans.find(r=>r.actor===tr);
+    if(!q)return;
+    if(!r)throw Error('controlled local resource rail source missing');
+    if(r.after&&!r.reversal&&tr.dir!==dir){
+      if(dir!==r.dir||tr.dir!==-dir||tr.s!==r.tip||(tr.s-s)*dir<0||
+         Math.abs((tr.travelDistance||0)-r.startTravel-r.travel)>1e-8)throw Error('controlled local resource native reversal');
+      const w=previewTramBodyWindow(tr,0,r.afterTravel);
+      if(!w.complete||w.actorGeneration!==r.generation||w.sourceS!==r.tip||w.sourceDir!==tr.dir||
+         JSON.stringify(w.rows)!==JSON.stringify(r.after.rows))throw Error('controlled local resource prospective mismatch');
+      r.reversal=Object.freeze({epoch:q.epoch,clock,s:tr.s,dirBefore:dir,dirAfter:tr.dir});
+      return;
+    }
+    if(!localRailCurrent(q,r)||dir!==tr.dir||(tr.s-s)*dir<0)throw Error('controlled local resource native rail movement');
+    const moved=(tr.s-s)*dir;
+    if(moved>1e-8&&!r.firstMotion)r.firstMotion=Object.freeze({epoch:q.epoch,clock,from:s,to:tr.s,moved});
+    if((!r.after||r.reversal)&&tr.s===r.stop.s&&!r.arrival){
+      if(!r.firstMotion||tr.at!==r.stop||!(tr.dwell>0))throw Error('controlled local resource native platform');
+      r.arrival=Object.freeze({epoch:q.epoch,clock,s:tr.s,dwell:tr.dwell,measuredTravel:(tr.travelDistance||0)-r.startTravel});
+    }
+  }
+  function localResourcePermission(offer,rendererRows){
+    const q=localRailResource;
+    if(!INTERLOCK_LOCAL_RAIL_RESOURCE_ENABLED||!q||q.offer!==offer||q.epoch!==lastInterlockFrame?.epoch||q.roadClock!==lastInterlockFrame?.road?.roadClock||
+       !Array.isArray(rendererRows)||rendererRows.length!==q.plans.length||!q.plans.every(r=>localRailCurrent(q,r)))return false;
+    return q.plans.every(r=>rendererRows.filter(v=>pairedSnapshotCurrent(v,{actor:r.actor,generation:r.generation,dir:r.actor.dir},q)).length===1);
+  }
+  function localRailObservation(){
+    const q=localRailResource;return q?Object.freeze({sourceEpoch:q.sourceEpoch,epoch:q.epoch,plans:Object.freeze(q.plans.map(r=>Object.freeze({id:r.actor.id,start:r.start,s:r.actor.s,dir:r.actor.dir,rows:r.rows.length,
+      firstMotion:r.firstMotion,reversal:r.reversal,arrival:r.arrival,requests:Object.freeze([...r.requests])})))}):null;
+  }
+
   function pairedPrepare(cells,R,observations,dt){
     const frame=lastInterlockFrame;
     if(!INTERLOCK_PAIRED_RAIL_ENABLED)return;
@@ -2506,7 +2599,8 @@ return rows;
       lastInterlockFrame=Object.freeze({epoch,road,rail,priorRoadPose:true,railPreAdvance:true,admissionSupported:false});
     }
     if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferLifecycle();
-    if(INTERLOCK_PAIRED_RAIL_ENABLED)pairedPrepare(cells,renderer,typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null,dt);
+    const local=INTERLOCK_LOCAL_RAIL_RESOURCE_ENABLED&&localRailPrepare(cells,renderer,typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null,dt);
+    if(INTERLOCK_PAIRED_RAIL_ENABLED&&!local)pairedPrepare(cells,renderer,typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null,dt);
     if(INTERLOCK_RAIL_CAP_ENABLED)railCapPrepare(cells,typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null,dt,INTERLOCK_FRAME_CAPTURE_ENABLED?lastInterlockFrame:null);
     for(const tr of fleet){
       if(tr.parked)continue;
@@ -2515,7 +2609,8 @@ return rows;
       advance(tr,dt,cells,before);
       if(INTERLOCK_NATIVE_RAIL_OFFERS_ENABLED)nativeRailOfferFinish(tr);
       if(INTERLOCK_RAIL_CAP_ENABLED)railCapObserve(tr,s,dir);
-      if(INTERLOCK_PAIRED_RAIL_ENABLED)pairedRailAck(tr,s,dir);
+      if(INTERLOCK_LOCAL_RAIL_RESOURCE_ENABLED&&local)localRailAck(tr,s,dir);
+      if(INTERLOCK_PAIRED_RAIL_ENABLED&&!local)pairedRailAck(tr,s,dir);
       // Count consecutive standstill only. A partial advance can apply
       // the brake without stopping, and platform dwell is scheduled.
       if(dt>0)tr.blockedSeconds=tr.clearanceBlocked&&tr.s===s?(tr.blockedSeconds||0)+dt:0;
@@ -2845,7 +2940,7 @@ return rows;
       return poses;
     },
     routeOf,
-    pairedRoadPermission, pairedCompositePermission, pairedCompositeEpoch, pairedFanTravelEpoch, pairedFanTravelPermission,
+    pairedRoadPermission, pairedCompositePermission, pairedCompositeEpoch, pairedFanTravelEpoch, pairedFanTravelPermission, localResourcePermission,
     nextAt,
     onStop(fn) {
       const listener={fn,active:true};listeners.push(listener);
