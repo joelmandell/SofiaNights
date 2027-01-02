@@ -5659,17 +5659,39 @@ const Drivers = (() => {
    return true;
  };
  if(!append(c,c.s,e.len,[link])||!append(first,0,link.len,[null,second])||!append(base,0,stop,possible))return fail('continuous-road-unknown',{link:info(link),second:info(second),outs:possible.map(q=>q&&info(q)),stop,threshold,firstThreshold,secondThreshold});
- const end=possible.map(next=>{const a={...base,next,chosen:!!next,s:stop},b=interlockRoadBodyBounds(a,stop,stop),pose=place(a);return b&&roadClear(a.kind,pose.x,pose.y,pose.ang)?b.box:null;});
+ // The native travel cap is a distance, while the accumulated edge
+ // station may round slightly below the nominal stop. Enclose that
+ // entire attainable final interval; never enlarge the permitted stop.
+ const receiverStation=Object.freeze([Math.max(0,stop-1e-8),stop]);
+ if(!(receiverStation[0]>0)||remaining+link.len+receiverStation[0]<=threshold+.025)
+   return fail('receiver-station-margin');
+ const end=possible.map(next=>{
+   const a={...base,next,chosen:!!next,s:stop},b=interlockRoadBodyBounds(a,receiverStation[0],receiverStation[1]),pose=place(a);
+   const innerLine=entryStopLine(second,next,dim.l,second.len-receiverStation[0]);
+   // This is a geometry envelope, not a proof of dynamic stop/room.
+   // Native movement still stops at the original distance and checks
+   // every actual signal/claim/room, then actual roadClear at acquisition.
+   return b&&Number.isFinite(innerLine)&&innerLine>=0&&second.len-receiverStation[0]>=innerLine-1e-10&&
+     roadClear(a.kind,pose.x,pose.y,pose.ang)?b.box:null;
+ });
  if(end.some(q=>!q))return fail('receiver-branch-unknown',{link:info(link),second:info(second),stop});
- return Object.freeze({complete:true,route:Object.freeze([e,link,second]),choices:Object.freeze(possible),stop,threshold,firstThreshold,secondThreshold,remaining,lanes:Object.freeze([c.lane,l.idx,l2.idx]),offs:Object.freeze([c.off,l.off,l2.off]),moves:Object.freeze([Object.freeze({node:junctionId(e.b),required:!!e.b.junction||link===e.twin,...move}),Object.freeze({node:junctionId(link.b),required:!!link.b.junction||second===link.twin,...move2})]),rows:Object.freeze(rows.concat(move.boxes,move2.boxes).map(Object.freeze)),receiver:Object.freeze(union(end))});
+ return Object.freeze({complete:true,route:Object.freeze([e,link,second]),choices:Object.freeze(possible),stop,threshold,firstThreshold,secondThreshold,remaining,lanes:Object.freeze([c.lane,l.idx,l2.idx]),offs:Object.freeze([c.off,l.off,l2.off]),moves:Object.freeze([Object.freeze({node:junctionId(e.b),required:!!e.b.junction||link===e.twin,...move}),Object.freeze({node:junctionId(link.b),required:!!link.b.junction||second===link.twin,...move2})]),rows:Object.freeze(rows.concat(move.boxes,move2.boxes).map(Object.freeze)),receiverStation,receiver:Object.freeze(union(end))});
 }
-  function pairedCompositeOffer(){
+  function pairedCompositeOffer(){return pairedCompositeSource(false);}
+  const INTERLOCK_PAIRED_REGION_ROAD_ENABLED=false;
+  function pairedRegionRoadOffer(){return INTERLOCK_PAIRED_REGION_ROAD_ENABLED?pairedCompositeSource(true):null;}
+  function pairedRegionRoadRefused(offer){
+    const x=pairedRoad;
+    if(!INTERLOCK_PAIRED_REGION_ROAD_ENABLED||!offer?.repeat||x?.status!=='receiver'||x.compositePending!==offer||x.receiverAck!==offer.source||!pairedReceiverCurrent(x))return false;
+    x.compositePending=null;return true;
+  }
+  function pairedCompositeSource(repeat){
     const x=pairedRoad,c=x?.actor;
-    if(!INTERLOCK_PAIRED_COMPOSITE_ENABLED||x?.status!=='receiver'||x.composite||!pairedReceiverCurrent(x,c)||
+    if(!INTERLOCK_PAIRED_COMPOSITE_ENABLED||x?.status!=='receiver'||(repeat?!x.composite||x.compositePending:!!x.composite)||!pairedReceiverCurrent(x,c)||
        !c.chosen||!c.next||c.next.stableId===x.receiverAck.next)return null;
     const proof=pairedCompositeProof(c);
-    if(!proof.complete)return null;
-    const candidate=Object.freeze({source:x.receiverAck,generation:x.offer.generation,proof,
+    if(!proof.complete||repeat&&(x.composite.offer.source===x.receiverAck||x.composite.offer.proof.receiver!==x.receiverAck.box||!x.composite.selectedSecond||x.composite.transitions.length!==2||!x.composite.offer.proof.moves.filter(m=>m.required).every(m=>x.composite.claims.has(m.node))||[...x.composite.claims.values()].some(q=>!Number.isFinite(q.releasedAt)||q.releasedAt<q.clearAt-1e-8)))return null;
+    const candidate=Object.freeze({source:x.receiverAck,generation:x.offer.generation,proof,...(repeat?{repeat:true}:{}),
       stopDistance:c.distance+proof.remaining+proof.route[1].len+proof.stop});
     x.compositePending=candidate;return candidate;
   }
@@ -5699,8 +5721,11 @@ const Drivers = (() => {
     const frame=captureInterlockRoadFrame(R,epoch,SofiaLive.simulationRows);
     if(!frame.observationComplete||frame.rows.length!==1||frame.rows[0].generation!==offer.generation||frame.claims.length||
        frame.counts.cars!==1||frame.counts.buses||frame.counts.peds||frame.counts.visibleRoad||frame.counts.liveRows)return false;
+    const previous=x.composite;
+    if(offer.repeat?(!INTERLOCK_PAIRED_REGION_ROAD_ENABLED||!previous||!x.receiverAck?.composite):!!previous)return false;
     x.composite={offer,sourceLease:lease,claims:new Map(),transitions:[],lastEdge:c.e,lastDistance:c.distance,selectedSecond:false};
-    if(!pairedCompositeValid(x,c)){x.composite=null;return false;}
+    if(!pairedCompositeValid(x,c)){x.composite=previous;return false;}
+    if(previous)x.previousCompositeReceipt=Object.freeze({offer:previous.offer,receiver:x.receiverAck,claims:Object.freeze([...previous.claims.values()].map(q=>Object.freeze({...q}))),transitions:Object.freeze(previous.transitions.slice()),selectedSecond:previous.selectedSecond});
     x.receiverLease=null;x.receiverAck=null;x.compositePending=null;x.status='composite';return true;
   }
   function pairedTravelValid(x,c){return x.status==='receiver'?pairedReceiverCurrent(x,c):
@@ -5723,11 +5748,15 @@ const Drivers = (() => {
       body.box[0]>=b[0]&&body.box[1]>=b[1]&&body.box[2]<=b[2]&&body.box[3]<=b[3]&&
       roadClear(c.kind,pose.x,pose.y,pose.ang);
   }
+  function pairedCompositeEndpointContains(p,s){
+    return !!p&&Array.isArray(p.receiverStation)&&p.receiverStation.length===2&&Number.isFinite(s)&&
+      p.receiverStation.every(Number.isFinite)&&p.receiverStation[0]<=s&&s<=p.receiverStation[1];
+  }
   function pairedReceiverAcquire(x,c){
     if(!pairedTravelValid(x,c)||junctionOwners.size)return false;
     if(x.status==='composite'){
       const t=x.composite,p=t.offer.proof;
-      if(!t.selectedSecond||t.transitions.length!==2||!p.moves.filter(m=>m.required).every(m=>t.claims.has(m.node))||
+      if(!pairedCompositeEndpointContains(p,c.s)||!t.selectedSecond||t.transitions.length!==2||!p.moves.filter(m=>m.required).every(m=>t.claims.has(m.node))||
          [...t.claims.values()].some(q=>q.releasedAt===null||q.releasedAt<q.clearAt-1e-8))return false;
     }
     const pose=place(c),body=interlockRoadBodyBounds(c,c.s,c.s);
@@ -12349,7 +12378,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, pairedRoadOffer, pairedRoadState, pairedRoadRefused, pairedCompositeOffer, captureInterlockRoadFrame, queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, pairedRoadOffer, pairedRoadState, pairedRoadRefused, pairedCompositeOffer, pairedRegionRoadOffer, pairedRegionRoadRefused, captureInterlockRoadFrame, queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },

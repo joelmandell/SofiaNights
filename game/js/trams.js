@@ -1443,9 +1443,16 @@ return rows;
     const target=pairedTarget(a.actor,rows,[offer.proof.receiver,...hb.map(q=>q.box)],a.actor.s,true);
     return target&&(target.s-exit)*a.dir>radius?Object.freeze({target:target.s,exit,radius,rows:Object.freeze(target.rows.slice())}):null;
   }
-  function pairedCompositeEpoch(offer){return pairedRail?.composite===offer?pairedRail.epoch:null;}
+  function pairedCompositeEpoch(offer){const p=pairedRail;return p&&(p.composite===offer||p.status==='region'&&p.region?.offer===offer)?p.epoch:null;}
   function pairedCompositePermission(offer,rendererRows){
     const p=pairedRail;
+    if(INTERLOCK_PAIRED_REGION_ENABLED&&p?.status==='region'&&p.region?.offer===offer){
+      const [a,b]=p.caps,q=p.region;
+      return p.rawClock===clock&&p.epoch===lastInterlockFrame?.epoch&&pairedRegionCurrent(p)&&pairedHeld(a,p)&&
+        Array.isArray(rendererRows)&&rendererRows.length===2&&
+        rendererRows.filter(v=>pairedSnapshotCurrent(v,a,p)).length===1&&
+        rendererRows.filter(v=>pairedSnapshotCurrent(v,{...b,dir:q.dir},p)).length===1;
+    }
     return INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED&&p?.status==='composite-road'&&p.composite===offer&&
       p.rawClock===clock&&p.epoch===lastInterlockFrame?.epoch&&Array.isArray(rendererRows)&&rendererRows.length===p.caps.length&&
       p.caps.every(k=>pairedHeld(k,p)&&rendererRows.filter(q=>pairedSnapshotCurrent(q,k,p)).length===1);
@@ -1555,6 +1562,88 @@ return rows;
       p.status='old-return-arrived';
     }
   }
+  // Controlled, source-owned disjoint local continuation. The free rail
+  // remains native: no synthetic cap or section withdrawal is issued.
+  const INTERLOCK_PAIRED_REGION_ENABLED=false;
+  function pairedRegionPlan(p,road){
+    const r=p.returnPlan,[a,b]=p.caps,t=b.actor;
+    if(!INTERLOCK_PAIRED_REGION_ENABLED||!r?.arrival||!pairedReturnCurrent(p)||
+       t.dir!==r.rev||t.at!==r.stop||t.s!==r.stop.s||!(t.dwell>0)||
+       !road?.valid||!road.receiverOnly||road.ownerCount!==0||road.receiverAck!==r.receiver||
+       a.latest?.epoch!==p.epoch-1||a.latest?.afterS!==a.actor.s||
+       !a.ack||a.latest.generation!==a.generation)return null;
+    const stop=t.path.stops.filter(st=>(st.s-t.s)*t.dir>1e-8).sort((a,b)=>(a.s-b.s)*t.dir)[0],
+      tip=turnback(t),travel=stop?(stop.s-t.s)*t.dir:null;
+    if(!stop||!Number.isFinite(travel)||travel<=0||travel>32||(tip-stop.s)*t.dir<=1e-8)return null;
+    const rows=railCapBounds(t,travel),held=railCapBounds(a.actor,0);
+    if(!rows||!held||!pairedBoxesDisjoint(rows.map(v=>v.box),[road.receiverAck.box,...held.map(v=>v.box)]))return null;
+    const block=t.path.loopCurveEnd;
+    if(!block||![block.origin,block.low,block.high,block.sign].every(Number.isFinite)||![-1,1].includes(block.sign)||block.low>block.high)return null;
+    const request=corridorRequest(t,block);
+    if(!request||request.room>=-1e-8||!p.raw.some(v=>v.tr===t&&v.arm===request.arm))return null;
+    const exit=block.origin+block.sign*(t.dir===block.sign?block.high:block.low),
+      radius=Math.hypot(VehicleGeometry.size('tram').l+.03,VehicleGeometry.size('tram').w+.03)+1e-8;
+    if((exit-t.s)*t.dir<=0||(stop.s-exit)*t.dir<=radius)return null;
+    const offer=Drivers.pairedRegionRoadOffer();
+    if(!offer)return null;
+    if(!offer.repeat||offer.source!==road.receiverAck||!offer.proof.complete||
+       !pairedBoxesDisjoint(offer.proof.rows.concat([offer.proof.receiver]),[...rows,...held].map(v=>v.box))){
+      if(!Drivers.pairedRegionRoadRefused(offer))throw Error('controlled region refusal cleanup');
+      return null;
+    }
+    return {offer,actor:t,path:t.path,generation:tramPathIdentity(t),dir:t.dir,start:t.s,startTravel:t.travelDistance||0,
+      stop,rows:Object.freeze(rows.slice()),held:Object.freeze(held.slice()),exit,radius,sectionArm:request.arm,sourceEpoch:p.epoch,
+      firstMotion:null,sectionExit:null,roadArrival:null,arrival:null,nativeRequests:new Set()};
+  }
+  function pairedRegionCurrent(p){
+    const q=p.region,[a,b]=p.caps,t=q?.actor;
+    return !!q&&t===b.actor&&pairedRailSame(a)&&railCapIdentity(t)&&t.path===q.path&&tramPathIdentity(t)===q.generation&&
+       t.dir===q.dir&&Number.isFinite(t.travelDistance)&&Math.abs(t.travelDistance-q.startTravel-(t.s-q.start)*q.dir)<=1e-8&&(t.s-q.start)*q.dir>=0&&(q.stop.s-t.s)*q.dir>=0&&Math.abs(a.actor.s-a.target)<=1e-10&&
+       !p.raw.some(r=>r.tr===a.actor)&&!pairedDetectorIntervals(a.actor,a.actor.s).length;
+  }
+  function pairedRegionRoadComplete(q,road){
+    const proof=q.offer.proof,ids=proof.moves.map(m=>m.node),required=proof.moves.filter(m=>m.required).map(m=>m.node),
+      transitions=road.compositeTransitions;
+    return road.valid&&road.receiverOnly&&road.ownerCount===0&&road.composite===q.offer&&
+      road.receiverAck?.box===proof.receiver&&required.every(id=>road.compositeClaims.includes(id))&&road.compositeClaims.every(id=>ids.includes(id))&&
+      road.compositeClaimProof.length===road.compositeClaims.length&&road.compositeClaimProof.every(v=>road.compositeClaims.includes(v.id)&&Number.isFinite(v.clearAt)&&Number.isFinite(v.releasedAt)&&v.releasedAt>=v.clearAt-1e-8)&&
+      road.compositeSelectedSecond&&transitions.length===2&&transitions.every((v,i)=>v.from===proof.route[i].stableId&&v.to===proof.route[i+1].stableId&&Number.isFinite(v.distance))&&
+      transitions[1].distance>transitions[0].distance;
+  }
+  function pairedRegionPrepare(p,road,all){
+    const q=p.region;
+    if(!pairedRegionCurrent(p)||!road?.valid||!['receiver','composite'].includes(road.status))throw Error('controlled region source lost');
+    if(road.status==='receiver'&&road.receiverAck!==q.offer.source){
+      if(!pairedRegionRoadComplete(q,road))throw Error('controlled region new receiver invalid');
+      if(q.roadArrival&&q.roadArrival.receiver!==road.receiverAck)throw Error('controlled region receiver receipt changed');
+      if(!q.roadArrival)q.roadArrival=Object.freeze({epoch:p.epoch,receiver:road.receiverAck,claims:road.compositeClaims,claimProof:road.compositeClaimProof,transitions:road.compositeTransitions,next:road.next});
+    }else if(road.status==='composite'&&road.composite!==q.offer)throw Error('controlled region foreign travel');
+    if(q.arrival){
+      if(q.actor.at!==q.stop||!(q.actor.dwell>p.dt))throw Error('controlled region native dwell ended before handoff');
+    }
+    for(const row of all)if(row.tr===q.actor)q.nativeRequests.add(row.arm);
+    // Actual absence at this preadvance epoch and a conservative station
+    // margin. No synthetic owner release and no geometric rear inference.
+    if(!q.sectionExit&&(q.actor.s-q.exit)*q.dir>q.radius&&
+       !corridorRequest(q.actor,q.actor.path.loopCurveEnd)&&
+       !all.some(r=>r.tr===q.actor&&r.arm===q.sectionArm))
+      q.sectionExit=Object.freeze({epoch:p.epoch,clock,s:q.actor.s,exit:q.exit,margin:(q.actor.s-q.exit)*q.dir,
+        nativeRequests:all.filter(r=>r.tr===q.actor).map(r=>r.arm),physicalRearProven:false});
+  }
+  function pairedRegionAck(p,tr,s,dir){
+    const q=p.region;
+    if(!pairedRegionCurrent(p)||tr!==q.actor||dir!==q.dir||(tr.s-s)*dir<0)throw Error('controlled region native movement invalid');
+    const moved=(tr.s-s)*dir;
+    if(moved>1e-8&&!q.firstMotion)q.firstMotion=Object.freeze({epoch:p.epoch,clock,from:s,to:tr.s,moved,capApplied:false});
+    if(tr.s===q.stop.s&&!q.arrival){
+      if(!q.sectionExit||!q.firstMotion||tr.at!==q.stop||!(tr.dwell>0)||
+         Math.abs((tr.travelDistance||0)-q.startTravel-(q.stop.s-q.start)*q.dir)>1e-8)
+        throw Error('controlled region boundary without complete road and rail handoff');
+      q.arrival=Object.freeze({epoch:p.epoch,clock,s:tr.s,dir:tr.dir,dwell:tr.dwell,platformVisit:tr.platformVisit??null,
+        stop:q.stop.n??null,measuredTravel:(tr.travelDistance||0)-q.startTravel,nativeRequests:Object.freeze([...q.nativeRequests])});
+    }
+    if(q.arrival&&q.roadArrival)p.status='region-arrived';
+  }
   function pairedPrepare(cells,R,observations,dt){
     const frame=lastInterlockFrame;
     if(!INTERLOCK_PAIRED_RAIL_ENABLED)return;
@@ -1603,14 +1692,14 @@ return rows;
     }
     const p=pairedRail;
     if(p.status==='refused')return;
-    if(p.status==='fault'||p.status==='old-return-arrived'||p.status==='old-platform-arrived'&&!INTERLOCK_PAIRED_TURNBACK_ENABLED)throw Error('controlled paired rail fault or platform boundary reached');
-    if(!(p.status==='old-return'?pairedReturnCurrent(p):p.caps.every(pairedRailSame))){p.status='fault';throw Error('controlled paired rail generation drift');}
+    if(p.status==='fault'||p.status==='region-arrived'||p.status==='old-return-arrived'&&!INTERLOCK_PAIRED_REGION_ENABLED||p.status==='old-platform-arrived'&&!INTERLOCK_PAIRED_TURNBACK_ENABLED)throw Error('controlled paired rail fault or platform boundary reached');
+    if(!(p.status==='region'?pairedRegionCurrent(p):['old-return','old-return-arrived'].includes(p.status)?pairedReturnCurrent(p):p.caps.every(pairedRailSame))){p.status='fault';throw Error('controlled paired rail generation drift');}
     const [a,b]=p.caps,old=b.actor,dim=VehicleGeometry.size('tram'),radius=Math.hypot(dim.l+.03,dim.w+.03)+1e-8;
     p.raw=all;p.epoch=frame.epoch;p.dt=dt;p.rawClock=clock;
     if(!all.some(q=>q.tr===old)&&(old.s-p.oldExit)*old.dir>=0)p.oldDrained=true;
     for(const k of p.caps){
       k.attempt=null;k.heldEpoch=null;
-      if(['old-platform','old-platform-arrived','old-return'].includes(p.status)&&k.actor===p.platform.actor)continue;
+      if(['old-platform','old-platform-arrived','old-return','old-return-arrived','region'].includes(p.status)&&k.actor===p.platform.actor)continue;
       // Do not cap an actual native owner/request. Its target is outside
       // the complete affine detector domain, and must be far enough that
       // the current step cannot reach it while still owning a section.
@@ -1625,6 +1714,12 @@ return rows;
        (p.status!=='road'&&(!roadState.receiverOnly||!roadState.valid||roadState.ownerCount!==0||roadState.receiverAck!==p.firstReceiver)))){
       p.status='fault';throw Error('controlled paired road state lost');
     }
+    if(p.status==='old-return-arrived'){
+      const plan=pairedRegionPlan(p,roadState);
+      if(!plan)throw Error('controlled region source offer unavailable');
+      p.region=plan;p.status='region';
+    }
+    if(p.status==='region'){pairedRegionPrepare(p,roadState,all);return;}
     if(p.status==='old-platform-arrived'){
       const plan=pairedReturnPlan(p,roadState);
       if(!plan)throw Error('controlled paired return prearm unavailable');
@@ -1693,6 +1788,10 @@ return rows;
   function pairedRailLimit(tr,travel){
     const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
     if(!k||p.status==='refused')return travel;
+    if(p.status==='region'&&tr===p.region.actor){
+      if(!pairedRegionCurrent(p))throw Error('controlled region native withdrawal invalid');
+      return travel;
+    }
     if(p.status==='old-return'&&tr===p.returnPlan.actor){
       if(!pairedReturnCurrent(p))throw Error('controlled paired return native withdrawal invalid');
       return travel;
@@ -1716,6 +1815,7 @@ return rows;
   function pairedRailAck(tr,s,dir){
     const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
     if(!k)return;
+    if(p.status==='region'&&tr===p.region.actor){pairedRegionAck(p,tr,s,dir);return;}
     if(p.status==='old-return'&&tr===p.returnPlan.actor){pairedReturnAck(p,tr,s,dir);return;}
     if(p.status==='old-platform'&&tr===p.platform.actor){pairedPlatformAck(p,tr,s,dir);return;}
     if(!pairedRailSame(k)||dir!==tr.dir||(tr.s-k.target)*dir>1e-8){p.status='fault';throw Error('controlled paired rail ACK drift');}
@@ -1754,7 +1854,7 @@ return rows;
   function pairedRailObservation(){
     const p=pairedRail;return p?Object.freeze({status:p.status,reason:p.reason,firstTarget:p.firstTarget??null,
       secondTarget:p.secondTarget??null,oldDrained:!!p.oldDrained,firstReceiver:p.firstReceiver??null,
-      epoch:p.epoch??null,oldExit:p.oldExit??null,returnPlan:p.returnPlan?Object.freeze({generation:p.returnPlan.generation,tip:p.returnPlan.tip,start:p.returnPlan.start,reversal:p.returnPlan.reversal,firstReverse:p.returnPlan.firstReverse,arrival:p.returnPlan.arrival}):null,platform:p.platform?Object.freeze({generation:p.platform.generation,start:p.platform.start,target:p.platform.stop.s,firstMotion:p.platform.firstMotion,arrival:p.platform.arrival}):null,
+      epoch:p.epoch??null,oldExit:p.oldExit??null,region:p.region?Object.freeze({sourceEpoch:p.region.sourceEpoch,generation:p.region.generation,start:p.region.start,target:p.region.stop.s,firstMotion:p.region.firstMotion,sectionExit:p.region.sectionExit,roadArrival:p.region.roadArrival,arrival:p.region.arrival}):null,returnPlan:p.returnPlan?Object.freeze({generation:p.returnPlan.generation,tip:p.returnPlan.tip,start:p.returnPlan.start,reversal:p.returnPlan.reversal,firstReverse:p.returnPlan.firstReverse,arrival:p.returnPlan.arrival}):null,platform:p.platform?Object.freeze({generation:p.platform.generation,start:p.platform.start,target:p.platform.stop.s,firstMotion:p.platform.firstMotion,arrival:p.platform.arrival}):null,
       caps:Object.freeze(p.caps.map(k=>Object.freeze({generation:k.generation,target:k.target,s:k.actor.s,ack:k.ack,latest:k.latest,heldEpoch:k.heldEpoch??null})))}):null;
   }
 
