@@ -4,9 +4,9 @@ const anchor='    build, update, seed, phase,',railAnchor='    __fleet:()=>fleet
 function once(s,a,b){assert.equal(s.split(a).length,2,a);return s.replace(a,b);}
 function run(body){
  let code=fixture.code;
- for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED','INTERLOCK_PAIRED_REGION_ROAD_ENABLED','INTERLOCK_PAIRED_REGION_ENABLED'])
+ for(const flag of ['ROAD_STAGE_INTENT_ENABLED','INTERLOCK_FRAME_CAPTURE_ENABLED','INTERLOCK_NATIVE_OFFERS_ENABLED','INTERLOCK_PAIRED_ROAD_ENABLED','INTERLOCK_PAIRED_RAIL_ENABLED','INTERLOCK_PAIRED_COMPOSITE_ENABLED','INTERLOCK_PAIRED_COMPOSITE_RAIL_ENABLED','INTERLOCK_PAIRED_PLATFORM_ENABLED','INTERLOCK_PAIRED_TURNBACK_ENABLED','INTERLOCK_PAIRED_REGION_ROAD_ENABLED','INTERLOCK_PAIRED_REGION_ENABLED','INTERLOCK_FAN_MODE_ENABLED'])
  code=once(code,'const '+flag+'=false;','const '+flag+'=true;');
- code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedEndpoint:pairedCompositeEndpointContains,__pairedBodyBounds:interlockRoadBodyBounds,__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
+ code=once(code,anchor,anchor+' __roadCorridor:captureInterlockRoadCorridor,__fanMode:pairedFanMode,__fanModeCurrent:pairedFanModeCurrent,__fanMember:pairedFanChoiceMember,__pairedMoveMatch:pairedMovementMatches,__pairedReceiverCurrent:c=>pairedReceiverCurrent(pairedRoad,c),__pairedEndpoint:pairedCompositeEndpointContains,__pairedBodyBounds:interlockRoadBodyBounds,__pairedClaimFits:pairedRoadClaimFits,__movementBounds:movementBounds,__stageRequest:requestStageIntention,__stageOwner:stageOwnerProgress,__stageCurrent:stageIntention,');
  code=once(code,railAnchor,railAnchor+' __paired:pairedRailObservation,__entryExit:railCapEntryExit,__pathGeneration:tramPathIdentity,__requestAt:pairedDetectorIntervals,');
  return new Function('assert',fixture.prefix+code+'\n'+body)(assert);
 }
@@ -156,7 +156,20 @@ for(let n=0;n<6000;n++){
   assert(q.region.arrival.stop==='ПЛ. МАКЕДОНИЯ'&&old.platformVisit===returnArrival.arrival.platformVisit+1);
   assert(incoming.s===railRestage.actual&&q.caps[0].heldEpoch===q.epoch&&road.ownerCount===0&&road.valid&&road.receiverOnly);
   assert(road.edge==='osm:658247780:segment:0:forward'&&road.distance===regionRoad.receiver.distance);
-  regionArrival={n,...q.region};break;
+  regionArrival={n,...q.region};
+  const source=Drivers.__fanMode(c);assert(source&&!source.admissionSupported&&Drivers.__fanModeCurrent(c,source));
+  const short=c.next,legal=short.b.out.filter(e=>source.choices.includes(e.stableId)),before={goal:c.goal,trip:c.trip,route:c.routeEdges,choice:c.choice};
+  assert.deepEqual(source.choices.slice().sort(),['osm:1198097539:segment:0:forward','osm:317182842:segment:0:forward']);
+  assert(legal.every(e=>Drivers.__fanMember(c,source,short,e)));
+  assert(!Drivers.__fanMember(c,source,short,short.twin));
+  assert(!Drivers.__fanMember(c,{...source},short,legal[0])&&!Drivers.__fanModeCurrent({...c},source));
+  const north=legal.find(e=>e.sourceWayId==='317182842'),seg1=north.b.out.find(e=>e.stableId==='osm:317182842:segment:1:forward');
+  assert(seg1&&Drivers.__fanMember(c,source,north,seg1));
+  assert(source.nextModes.find(m=>m.edge===north.stableId).choices.length===1);
+  try{c.goal={...before.goal};assert(!Drivers.__fanModeCurrent(c,source));}finally{c.goal=before.goal;}
+  try{c.choice=(before.choice||0)+1;assert(!Drivers.__fanModeCurrent(c,source));}finally{c.choice=before.choice;}
+  assert(Drivers.__fanModeCurrent(c,source)&&c.trip===before.trip&&c.routeEdges===before.route);
+  console.log('FAN MODE SOURCE '+JSON.stringify(source));break;
  }
 }
 const end=Trams.__paired(),road=Drivers.pairedRoadState();

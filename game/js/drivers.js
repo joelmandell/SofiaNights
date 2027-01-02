@@ -5778,6 +5778,65 @@ const Drivers = (() => {
     const x=pairedRoad;if(x?.status!=='receiver')return;
     if(!pairedReceiverCurrent(x)){x.status='fault';throw Error('controlled paired stationary receiver post-step invalid');}
   }
+  // Dormant source-mode prerequisite for a future bounded branch-fan lease.
+  // It cannot authorize movement or constrain the ordinary native planner.
+  const INTERLOCK_FAN_MODE_ENABLED=false;
+  const fanModeSources=new WeakMap();
+  function pairedFanNodeMode(e,kind){
+    if(!e||e.closed||e.round||e.custom||!e.road||StreetGeometry.underground(e.road)||
+       !Array.isArray(e.b.out)||!e.b.out.length||e.b.out.length>8||e.b.out.some(q=>!q||q.a!==e.b||!Number.isFinite(q.len)||q.len<=0))return null;
+    const preserve=reachesExit(e,kind);
+    const legal=e.b.out.filter(q=>legalTurn(e,q,kind)),nonback=legal.filter(q=>q!==e.twin);
+    if(!nonback.length||nonback.some(q=>q.closed||q.round||q.custom||!q.road||StreetGeometry.underground(q.road)||!canLeave(q,kind)||sealedTreeIngress(q)||preserve&&!reachesExit(q,kind)))return null;
+    // A* and normal fallback exclude immediate back whenever a nonback
+    // option is available. The native rail-diversion preference can choose
+    // back; refuse this mode if any possible nonback choice can trigger it.
+    if(nonback.some(q=>q.sourceWayId==='20310067'||q.sourceWayId==='288281160'&&q.dx<0||
+       (q.railPinch||q.railApproach)&&e.railPinch!==(q.railPinch||q.railApproach)&&e.railApproach!==(q.railPinch||q.railApproach)))return null;
+    return Object.freeze({edge:e,back:e.twin??null,preserve,legal:Object.freeze(legal.slice()),allowed:Object.freeze(nonback.slice())});
+  }
+  function pairedFanMode(c){
+    const x=pairedRoad,i=x?.receiverLease;
+    if(!INTERLOCK_FAN_MODE_ENABLED||!pairedReceiverCurrent(x,c)||!i||!c.chosen||!c.next||
+       !routeIntentActorValid(c)||c.routeEdges!==null||itineraries.has(c)||!c.goal||c.routeMisses>=3||
+       c.e.b===c.goal||Math.hypot(c.e.b.x-c.goal.x,c.e.b.y-c.goal.y)<.001||
+       Math.hypot(c.next.b.x-c.goal.x,c.next.b.y-c.goal.y)<.001)return null;
+    const first=c.next,mode=pairedFanNodeMode(first,c.kind);
+    if(!mode||mode.allowed.length>4)return null;
+    // This prerequisite limits downstream proof to one additional native
+    // choice. A leaf with multiple alternatives is a receiver candidate,
+    // not a committed continuation. Geometry/ownership/room remain separate.
+    const nextModes=[];
+    for(const e of mode.allowed){
+      const m=pairedFanNodeMode(e,c.kind);if(!m)return null;
+      nextModes.push(m);
+    }
+    const token=Object.freeze({generation:i.generation,sourceClock:clock,roadRevision:worldRoadRevision,junctionRevision,
+      source:routeIntentSource(c),first: first.stableId,choices:Object.freeze(mode.allowed.map(e=>e.stableId)),
+      nextModes:Object.freeze(nextModes.map(m=>Object.freeze({edge:m.edge.stableId,choices:Object.freeze(m.allowed.map(e=>e.stableId))}))),
+      admissionSupported:false});
+    fanModeSources.set(token,{actor:c,lease:i,world,fleet,goal:c.goal,first,mode,nextModes});
+    return token;
+  }
+  function pairedFanModeCurrent(c,token){
+    const x=pairedRoad,i=fanModeSources.get(token);
+    if(!INTERLOCK_FAN_MODE_ENABLED||!i||i.actor!==c||i.lease!==x?.receiverLease||i.world!==world||i.fleet!==fleet||
+       i.goal!==c.goal||i.first!==c.next||token.generation!==interlockToken(c)||token.roadRevision!==worldRoadRevision||
+       token.junctionRevision!==junctionRevision||token.sourceClock!==clock||!pairedReceiverCurrent(x,c)||itineraries.has(c)||
+       JSON.stringify(routeIntentSource(c))!==JSON.stringify(token.source))return false;
+    const same=(a,b)=>a&&b&&a.edge===b.edge&&a.back===b.back&&a.preserve===b.preserve&&
+      a.legal.length===b.legal.length&&a.legal.every((q,n)=>q===b.legal[n])&&
+      a.allowed.length===b.allowed.length&&a.allowed.every((q,n)=>q===b.allowed[n]);
+    return same(i.mode,pairedFanNodeMode(i.first,c.kind))&&i.nextModes.every(m=>same(m,pairedFanNodeMode(m.edge,c.kind)));
+  }
+  function pairedFanChoiceMember(c,token,edge,next){
+    // Diagnostic membership only from the actual current source. The
+    // future accepted lease must own a separate monotonic traversal token
+    // and validate the native choice after handoff before any claim.
+    if(!pairedFanModeCurrent(c,token))return false;
+    const i=fanModeSources.get(token),m=edge===i.first?i.mode:i.nextModes.find(q=>q.edge===edge);
+    return !!m&&m.allowed.includes(next)&&edges.includes(next);
+  }
   function pairedRoadState(){
     if(!pairedRoad)return null;
     const x=pairedRoad,c=x.actor,own=stageOwnerProgress(c);
