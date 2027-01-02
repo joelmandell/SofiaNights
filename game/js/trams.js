@@ -1715,6 +1715,90 @@ return rows;
     return pairedHeld(a,p)&&rendererRows.filter(v=>pairedSnapshotCurrent(v,a,p)).length===1&&
       rendererRows.filter(v=>pairedSnapshotCurrent(v,{...b,dir:p.fan.dir},p)).length===1;
   }
+  // Controlled rolling handoff: a new incoming cap is paired with an
+  // uncapped native old-tram turnback. No road travel is authorized.
+  const INTERLOCK_PAIRED_ROLLING_ENABLED=false;
+  function pairedRollingPlan(p,road){
+    const f=p.fan,[a,b]=p.caps,i=a.actor,o=b.actor;
+    if(!INTERLOCK_PAIRED_ROLLING_ENABLED||!f?.arrival||!f.roadArrival||!pairedFanRailCurrent(p)||
+       !road?.valid||!road.receiverOnly||road.ownerCount!==0||road.receiverAck!==f.roadArrival.receiver||
+       o.at!==f.stop||o.s!==f.stop.s||!(o.dwell>0)||a.latest?.epoch!==p.epoch-1||
+       a.latest.afterS!==i.s||a.latest.generation!==a.generation||!a.ack||a.heldEpoch!==p.epoch-1||
+       p.raw.some(r=>r.tr===i)||pairedDetectorIntervals(i,i.s).length)return null;
+    const tip=turnback(o),rev=-o.dir,stop=o.path.stops.filter(st=>(st.s-tip)*rev>1e-8).sort((x,y)=>(x.s-y.s)*rev)[0];
+    const beforeTravel=(tip-o.s)*o.dir,afterTravel=stop?(stop.s-tip)*rev:null;
+    if(!(beforeTravel>0&&beforeTravel<=32&&afterTravel>0&&afterTravel<=32))return null;
+    const before=railCapBounds(o,beforeTravel),after=previewTramTurnbackWindow(o,0,afterTravel);
+    if(!before||!after.complete||after.actorGeneration!==tramPathIdentity(o)||after.sourceClock!==clock||
+       after.sourceS!==o.s||after.sourceDir!==o.dir||after.geometryS!==tip||after.geometryDir!==rev||
+       after.windowStart!==tip||after.windowEnd!==stop.s)return null;
+    const oldBoxes=before.concat(after.rows).map(r=>r.box),roadBox=road.receiverAck.box;
+    if(!pairedBoxesDisjoint(oldBoxes,[roadBox]))return null;
+    const dim=VehicleGeometry.size('tram'),radius=Math.hypot(dim.l+.03,dim.w+.03)+1e-8,
+      next=i.path.stops.filter(st=>(st.s-i.s)*i.dir>1e-8).sort((x,y)=>(x.s-y.s)*i.dir)[0],
+      horizon=Math.min(32,(turnback(i)-i.s)*i.dir-radius-.3,next?(next.s-i.s)*i.dir-radius-.3:Infinity);
+    if(!(horizon>0&&radius>0))return null;
+    const rows=railCapBounds(i,horizon);
+    if(!rows)return null;
+    const order=rows.slice().sort((x,y)=>i.dir>0?x.lo-y.lo||x.hi-y.hi:y.hi-x.hi||y.lo-x.lo);
+    let used=[],target=null;
+    for(const r of order){
+      if(!pairedBoxesDisjoint([r.box],[roadBox,...oldBoxes]))break;
+      used.push(r);
+      const z=i.dir>0?r.hi:r.lo;
+      if((z-i.s)*i.dir>1e-8&&z-radius>=0&&z+radius<=i.path.len&&
+         !pairedDetectorIntervals(i,z-radius,z+radius).length)
+        target={s:z,rows:Object.freeze(used.slice())};
+    }
+    if(!target)return null;
+    return {receiver:road.receiverAck,actor:o,generation:tramPathIdentity(o),path:o.path,dir:o.dir,rev,tip,stop,
+      start:o.s,startTravel:o.travelDistance||0,beforeTravel,afterTravel,before:Object.freeze(before.slice()),after,
+      incoming:i,incomingStart:i.s,incomingTravel:i.travelDistance||0,previousAck:a.latest,target:target.s,rows:target.rows,radius,
+      sourceEpoch:p.epoch,reversal:null,firstMotion:null,firstReverse:null,arrival:null,incomingFirstMotion:null,incomingAck:null,nativeRequests:new Set()};
+  }
+  function pairedRollingCurrent(p){
+    const q=p.rolling,[a,b]=p.caps,t=q?.actor;
+    return !!q&&t===b.actor&&q.incoming===a.actor&&pairedRailSame(a)&&railCapIdentity(t)&&
+      q.generation===tramPathIdentity(t)&&q.path===t.path&&Number.isFinite(t.travelDistance)&&
+      Math.abs(t.travelDistance-q.startTravel-(q.reversal?q.beforeTravel+(t.s-q.tip)*q.rev:(t.s-q.start)*q.dir))<=1e-8&&
+      a.target===q.target&&(a.actor.s-q.incomingStart)*a.dir>=0&&(a.target-a.actor.s)*a.dir>=-1e-10&&
+      Math.abs((a.actor.travelDistance||0)-q.incomingTravel-(a.actor.s-q.incomingStart)*a.dir)<=1e-8&&
+      (q.reversal?t.dir===q.rev&&(t.s-q.tip)*q.rev>=0&&(q.stop.s-t.s)*q.rev>=0:
+        t.dir===q.dir&&(t.s-q.start)*q.dir>=0&&(q.tip-t.s)*q.dir>=0);
+  }
+  function pairedRollingAck(p,tr,s,dir){
+    const q=p.rolling;
+    if(tr!==q.actor||tr.path!==q.path||tramPathIdentity(tr)!==q.generation)throw Error('controlled rolling old identity');
+    if(!q.reversal&&tr.dir!==dir){
+      if(dir!==q.dir||tr.dir!==q.rev||tr.s!==q.tip||(tr.s-s)*dir<0||
+         Math.abs((tr.travelDistance||0)-q.startTravel-q.beforeTravel)>1e-8)throw Error('controlled rolling reversal');
+      const actual=previewTramBodyWindow(tr,0,q.afterTravel);
+      if(!actual.complete||actual.actorGeneration!==q.generation||actual.sourceS!==q.tip||actual.sourceDir!==q.rev||
+         JSON.stringify(actual.rows)!==JSON.stringify(q.after.rows))throw Error('controlled rolling reversal geometry');
+      q.reversal=Object.freeze({epoch:p.epoch,clock,s:tr.s,dirBefore:dir,dirAfter:tr.dir,rows:actual.rows.length});
+      return;
+    }
+    if(!pairedRollingCurrent(p)||dir!==tr.dir||(tr.s-s)*dir<0)throw Error('controlled rolling old movement');
+    const moved=(tr.s-s)*dir;
+    if(moved>1e-8&&!q.firstMotion)q.firstMotion=Object.freeze({epoch:p.epoch,clock,from:s,to:tr.s,moved});
+    if(q.reversal&&moved>1e-8&&!q.firstReverse)q.firstReverse=Object.freeze({epoch:p.epoch,clock,from:s,to:tr.s,moved});
+    if(q.reversal&&tr.s===q.stop.s&&!q.arrival){
+      if(!q.firstMotion||!q.firstReverse||tr.at!==q.stop||!(tr.dwell>0)||
+         Math.abs((tr.travelDistance||0)-q.startTravel-q.beforeTravel-q.afterTravel)>1e-8)
+        throw Error('controlled rolling native platform');
+      q.arrival=Object.freeze({epoch:p.epoch,clock,s:tr.s,dir:tr.dir,dwell:tr.dwell,platformVisit:tr.platformVisit??null,
+        stop:q.stop.n??null,measuredTravel:(tr.travelDistance||0)-q.startTravel,nativeRequests:Object.freeze([...q.nativeRequests])});
+    }
+  }
+  function pairedRollingComplete(p){
+    const q=p.rolling,a=p.caps[0];
+    if(q&&q.incomingFirstMotion&&pairedHeld(a,p)&&a.ack!==q.previousAck&&
+       (a.actor.s-q.incomingStart)*a.dir>1e-8&&!pairedDetectorIntervals(a.actor,a.actor.s-q.radius,a.actor.s+q.radius).length){
+      if(!q.incomingAck)q.incomingAck=a.ack;
+      if(q.arrival&&q.actor.at===q.stop&&q.actor.dwell>0)p.status='rolling-arrived';
+    }
+  }
+
   function pairedPrepare(cells,R,observations,dt){
     const frame=lastInterlockFrame;
     if(!INTERLOCK_PAIRED_RAIL_ENABLED)return;
@@ -1763,13 +1847,21 @@ return rows;
     }
     const p=pairedRail;
     if(p.status==='refused')return;
-    if(p.status==='fault'||p.status==='fan-arrived'||p.status==='region-arrived'&&!INTERLOCK_FAN_RAIL_TRAVEL_ENABLED||p.status==='old-return-arrived'&&!INTERLOCK_PAIRED_REGION_ENABLED||p.status==='old-platform-arrived'&&!INTERLOCK_PAIRED_TURNBACK_ENABLED)throw Error('controlled paired rail fault or platform boundary reached');
-    if(!(p.status==='fan-road'?pairedFanRailCurrent(p):['region','region-arrived'].includes(p.status)?pairedRegionCurrent(p):['old-return','old-return-arrived'].includes(p.status)?pairedReturnCurrent(p):p.caps.every(pairedRailSame))){p.status='fault';throw Error('controlled paired rail generation drift');}
+    if(p.status==='fault'||p.status==='rolling-arrived'||p.status==='fan-arrived'&&!INTERLOCK_PAIRED_ROLLING_ENABLED||p.status==='region-arrived'&&!INTERLOCK_FAN_RAIL_TRAVEL_ENABLED||p.status==='old-return-arrived'&&!INTERLOCK_PAIRED_REGION_ENABLED||p.status==='old-platform-arrived'&&!INTERLOCK_PAIRED_TURNBACK_ENABLED)throw Error('controlled paired rail fault or platform boundary reached');
+    if(!(p.status==='rolling'?pairedRollingCurrent(p):['fan-road','fan-arrived'].includes(p.status)?pairedFanRailCurrent(p):['region','region-arrived'].includes(p.status)?pairedRegionCurrent(p):['old-return','old-return-arrived'].includes(p.status)?pairedReturnCurrent(p):p.caps.every(pairedRailSame))){p.status='fault';throw Error('controlled paired rail generation drift');}
     const [a,b]=p.caps,old=b.actor,dim=VehicleGeometry.size('tram'),radius=Math.hypot(dim.l+.03,dim.w+.03)+1e-8;
     p.raw=all;p.epoch=frame.epoch;p.dt=dt;p.rawClock=clock;
     if(!all.some(q=>q.tr===old)&&(old.s-p.oldExit)*old.dir>=0)p.oldDrained=true;
+    const roadState=Drivers.pairedRoadState();
+    if(p.status==='fan-arrived'){
+      const plan=pairedRollingPlan(p,roadState);
+      if(!plan)throw Error('controlled rolling compatible source stage unavailable');
+      p.rolling=plan;p.status='rolling';
+      a.target=plan.target;a.rows=plan.rows;a.minClear=plan.incomingStart;a.ack=null;a.latest=null;a.applied=false;
+    }
     for(const k of p.caps){
       k.attempt=null;k.heldEpoch=null;
+      if(p.status==='rolling'&&k===b)continue;
       if(['old-platform','old-platform-arrived','old-return','old-return-arrived','region','region-arrived','fan-road'].includes(p.status)&&k.actor===p.platform.actor)continue;
       // Do not cap an actual native owner/request. Its target is outside
       // the complete affine detector domain, and must be far enough that
@@ -1780,7 +1872,14 @@ return rows;
     }
     // Permission is issued only after this epoch's actual advances and ACKs.
     p.permit=null;
-    const roadState=Drivers.pairedRoadState();
+    if(p.status==='rolling'){
+      const q=p.rolling;
+      if(!pairedRollingCurrent(p)||!roadState?.valid||!roadState.receiverOnly||roadState.ownerCount!==0||
+         roadState.receiverAck!==q.receiver||q.arrival&&(q.actor.at!==q.stop||!(q.actor.dwell>p.dt)))
+        throw Error('controlled rolling current source lost');
+      for(const row of all)if(row.tr===q.actor)q.nativeRequests.add(row.arm);
+      return;
+    }
     if(['road','rail-next','paired-restaged'].includes(p.status)&&(!roadState||roadState.status==='fault'||roadState.offer!==p.offer||
        (p.status!=='road'&&(!roadState.receiverOnly||!roadState.valid||roadState.ownerCount!==0||roadState.receiverAck!==p.firstReceiver)))){
       p.status='fault';throw Error('controlled paired road state lost');
@@ -1865,6 +1964,10 @@ return rows;
   function pairedRailLimit(tr,travel){
     const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
     if(!k||p.status==='refused')return travel;
+    if(p.status==='rolling'&&tr===p.rolling.actor){
+      if(!pairedRollingCurrent(p))throw Error('controlled rolling old native limit identity');
+      return travel;
+    }
     if(p.status==='fan-road'&&tr===p.fan.actor){
       if(!pairedFanRailCurrent(p))throw Error('controlled fan native rail continuation invalid');
       return travel;
@@ -1884,7 +1987,8 @@ return rows;
     if(!pairedRailSame(k)||!Array.isArray(p.raw))throw Error('controlled paired rail cap identity lost');
     const remaining=(k.target-tr.s)*tr.dir;
     if(remaining<0){p.status='fault';throw Error('controlled paired negative cap remainder');}
-    if(p.raw.some(q=>q.tr===tr)||pairedDetectorIntervals(tr,tr.s).length){
+    if(p.raw.some(q=>q.tr===tr)||pairedDetectorIntervals(tr,tr.s).length||
+       p.status==='rolling'&&remaining<=travel+1e-8&&pairedDetectorIntervals(tr,k.target-p.rolling.radius,k.target+p.rolling.radius).length){
       if(remaining<=travel+1e-8)throw Error('controlled paired cap intersects native detector');
       return travel; // Never cap an existing native requester.
     }
@@ -1896,7 +2000,14 @@ return rows;
   function pairedRailAck(tr,s,dir){
     const p=pairedRail,k=p?.caps.find(q=>q.actor===tr);
     if(!k)return;
+    if(p.status==='rolling'&&tr===p.rolling.actor){pairedRollingAck(p,tr,s,dir);pairedRollingComplete(p);return;}
     if(p.status==='fan-road'&&tr===p.fan.actor){pairedFanRailAck(p,tr,s,dir);return;}
+    if(p.status==='rolling'){
+      const q=p.rolling;
+      if(tr!==q.incoming||!pairedRollingCurrent(p)||dir!==tr.dir||(tr.s-s)*dir<0)throw Error('controlled rolling incoming movement');
+      const moved=(tr.s-s)*dir;
+      if(moved>1e-8&&!q.incomingFirstMotion)q.incomingFirstMotion=Object.freeze({epoch:p.epoch,clock,from:s,to:tr.s,moved});
+    }
     if(p.status==='region'&&tr===p.region.actor){pairedRegionAck(p,tr,s,dir);return;}
     if(p.status==='old-return'&&tr===p.returnPlan.actor){pairedReturnAck(p,tr,s,dir);return;}
     if(p.status==='old-platform'&&tr===p.platform.actor){pairedPlatformAck(p,tr,s,dir);return;}
@@ -1906,6 +2017,7 @@ return rows;
       k.latest=Object.freeze({...k.attempt,actual:(tr.s-k.attempt.s)*dir,afterS:tr.s,generation:k.generation});
       if(!k.ack)k.ack=k.latest;k.applied=true;k.heldEpoch=p.epoch;
       if(p.status==='rail-next'&&p.caps.every(q=>pairedHeld(q,p)))p.status='paired-restaged';
+      if(p.status==='rolling')pairedRollingComplete(p);
     }
   }
   function pairedHeld(k,p){
@@ -1936,7 +2048,7 @@ return rows;
   function pairedRailObservation(){
     const p=pairedRail;return p?Object.freeze({status:p.status,reason:p.reason,firstTarget:p.firstTarget??null,
       secondTarget:p.secondTarget??null,oldDrained:!!p.oldDrained,firstReceiver:p.firstReceiver??null,
-      epoch:p.epoch??null,oldExit:p.oldExit??null,fan:p.fan?Object.freeze({sourceEpoch:p.fan.sourceEpoch,generation:p.fan.generation,start:p.fan.start,target:p.fan.stop.s,firstMotion:p.fan.firstMotion,roadArrival:p.fan.roadArrival,arrival:p.fan.arrival}):null,region:p.region?Object.freeze({sourceEpoch:p.region.sourceEpoch,generation:p.region.generation,start:p.region.start,target:p.region.stop.s,firstMotion:p.region.firstMotion,sectionExit:p.region.sectionExit,roadArrival:p.region.roadArrival,arrival:p.region.arrival}):null,returnPlan:p.returnPlan?Object.freeze({generation:p.returnPlan.generation,tip:p.returnPlan.tip,start:p.returnPlan.start,reversal:p.returnPlan.reversal,firstReverse:p.returnPlan.firstReverse,arrival:p.returnPlan.arrival}):null,platform:p.platform?Object.freeze({generation:p.platform.generation,start:p.platform.start,target:p.platform.stop.s,firstMotion:p.platform.firstMotion,arrival:p.platform.arrival}):null,
+      epoch:p.epoch??null,oldExit:p.oldExit??null,rolling:p.rolling?Object.freeze({sourceEpoch:p.rolling.sourceEpoch,target:p.rolling.target,incomingStart:p.rolling.incomingStart,radius:p.rolling.radius,firstMotion:p.rolling.firstMotion,reversal:p.rolling.reversal,firstReverse:p.rolling.firstReverse,arrival:p.rolling.arrival,incomingFirstMotion:p.rolling.incomingFirstMotion,incomingAck:p.rolling.incomingAck,rows:p.rolling.rows.length}):null,fan:p.fan?Object.freeze({sourceEpoch:p.fan.sourceEpoch,generation:p.fan.generation,start:p.fan.start,target:p.fan.stop.s,firstMotion:p.fan.firstMotion,roadArrival:p.fan.roadArrival,arrival:p.fan.arrival}):null,region:p.region?Object.freeze({sourceEpoch:p.region.sourceEpoch,generation:p.region.generation,start:p.region.start,target:p.region.stop.s,firstMotion:p.region.firstMotion,sectionExit:p.region.sectionExit,roadArrival:p.region.roadArrival,arrival:p.region.arrival}):null,returnPlan:p.returnPlan?Object.freeze({generation:p.returnPlan.generation,tip:p.returnPlan.tip,start:p.returnPlan.start,reversal:p.returnPlan.reversal,firstReverse:p.returnPlan.firstReverse,arrival:p.returnPlan.arrival}):null,platform:p.platform?Object.freeze({generation:p.platform.generation,start:p.platform.start,target:p.platform.stop.s,firstMotion:p.platform.firstMotion,arrival:p.platform.arrival}):null,
       caps:Object.freeze(p.caps.map(k=>Object.freeze({generation:k.generation,target:k.target,s:k.actor.s,ack:k.ack,latest:k.latest,heldEpoch:k.heldEpoch??null})))}):null;
   }
 
