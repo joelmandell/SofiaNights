@@ -2812,6 +2812,7 @@ const Drivers = (() => {
     const id=junctionId(node),held=activeJunction(id);
     if(held&&held.actor!==actor)return false;
     if(held&&(held.clearAt!==null||held.movement===movement)){held.until=clock+1.5;return true;}
+    if(!held&&stageBlocksNewClaim(actor))return false;
     const candidates=new Set();
     for(const key of claimCells(node,movement))for(const otherId of junctionClaimBuckets.get(key)||[])candidates.add(otherId);
     for(const otherId of candidates){
@@ -5170,6 +5171,106 @@ const Drivers = (() => {
       JSON.stringify(snapshotOwnedJunctionProgress(c))===JSON.stringify(intent.ownedJunctions);
   }
 
+  // Dormant until the local shared-admission coordinator is implemented.
+  // This private feature is enabled only by deterministic test fixtures.
+  const ROAD_STAGE_INTENT_ENABLED=false;
+  const roadStageIntents=new WeakMap();
+  const BOTEV_ROAD_STAGE=Object.freeze({
+    station:2.072213749463703,x:6.226268847995537,y:43.437800049022016,ang:-1.3813161689137492,
+    prev:'osm:749217714:segment:0:forward',edge:'osm:936872668:segment:0:forward',
+    route:Object.freeze(['442347182','630209977','904431778','287247457','630209981','1054414078','22878513'].map(w=>'osm:'+w+':segment:0:forward'))
+  });
+  function stageRouteSource(c){
+    const t=BOTEV_ROAD_STAGE;
+    return c?.kind==='taxi'&&c.e?.stableId===t.edge&&c.prev?.stableId===t.prev&&c.chosen&&
+      c.next?.stableId===t.route[0]&&c.lane===0&&Math.abs(c.off-.281)<1e-10&&
+      routeIntentActorValid(c)&&Array.isArray(c.routeEdges)&&c.routeEdges[0]===c.next&&
+      t.route.every((id,i)=>c.routeEdges[i]?.stableId===id&&!c.routeEdges[i].closed&&!c.routeEdges[i].round&&
+        c.routeEdges[i].a===(i?c.routeEdges[i-1]:c.e).b);
+  }
+  function stageOwnerProgress(c){
+    if(!c||!Number.isFinite(c.distance))return null;
+    const raw=[...junctionOwners].filter(([,q])=>q.actor===c);
+    const o=snapshotOwnedJunctionProgress(c);
+    if(!o.complete||o.rows.length!==raw.length||raw.length!==(c.junctions?.size??0))return null;
+    if(o.rows.some(r=>r.status!=='measured'||!raw.some(([k,q])=>k===r.junctionId&&q.clearAt===r.clearAt&&c.distance===r.distance)))return null;
+    return {count:raw.length,remaining:Math.max(0,...o.rows.map(r=>r.remaining)),keys:raw.map(([k])=>k)};
+  }
+  function stageIdentityCurrent(c,i){
+    return i.world===world&&i.fleet===fleet&&i.roadRevision===worldRoadRevision&&i.junctionRevision===junctionRevision&&
+      i.edge===c.e&&i.prev===c.prev&&i.next===c.next&&i.lane===c.lane&&i.off===c.off&&i.prevOff===c.prevOff&&
+      i.goal===c.goal&&i.goalX===c.goal?.x&&i.goalY===c.goal?.y&&i.trip===c.trip&&
+      i.route.length===c.routeEdges?.length&&i.route.every((e,n)=>e===c.routeEdges[n])&&stageRouteSource(c);
+  }
+  function requestStageIntention(c,R){
+    if(!ROAD_STAGE_INTENT_ENABLED||!c||roadStageIntents.has(c)||!stageRouteSource(c))return null;
+    const t=BOTEV_ROAD_STAGE,remaining=t.station-c.s,owner=stageOwnerProgress(c);
+    const v=Math.max(c.speed??0,c.progressSpeed??0);
+    if(!owner||remaining<0||owner.count&&owner.remaining>=remaining-1e-8||
+       remaining<v*v/(2*FOLLOW_BRAKE)+FOLLOW_REACTION*v)return null;
+    if(!Array.isArray(R?.peds)||R.peds.length||activePedestrianClaims||
+       !Array.isArray(R?.networkTrams)||R.networkTrams.some(q=>q.source!=='sim'||![q.x,q.y,q.ang].every(Number.isFinite)))return null;
+    const p=place({...c,s:t.station}),current=place(c);
+    if(!roadClear(c.kind,p.x,p.y,p.ang)||Math.hypot(p.x-t.x,p.y-t.y)>1e-10||Math.abs(p.ang-t.ang)>1e-10)return null;
+    if(R.networkTrams.some(q=>q.yieldingTo===c.id||vehicleFootprintsOverlap(c.kind,p,'tram',q,.085)||vehicleFootprintsOverlap(c.kind,current,'tram',q,.06)))return null;
+    if(fleet.length+buses.length>512)return null;
+    const rows=[];
+    for(const a of fleet)if(a!==c)rows.push({kind:a.kind,p:place(a)});
+    for(const a of buses){
+      if(a.source==='live'||a.source==='stale')return null;
+      rows.push({kind:a.kind,p:placeBus(a)});
+    }
+    if(rows.some(q=>!q.p||![q.p.x,q.p.y,q.p.ang].every(Number.isFinite)))return null;
+    if([p,current].some(v=>rows.some(q=>vehicleFootprintsOverlap(c.kind,v,q.kind,q.p,.06))))return null;
+    const i={world,fleet,roadRevision:worldRoadRevision,junctionRevision,edge:c.e,prev:c.prev,next:c.next,
+      lane:c.lane,off:c.off,prevOff:c.prevOff,goal:c.goal,goalX:c.goal?.x,goalY:c.goal?.y,trip:c.trip,
+      route:c.routeEdges.slice(),station:t.station,createdAt:clock,draining:owner.count>0,geometryKnown:true,status:owner.count?'draining':'approaching'};
+    roadStageIntents.set(c,i);
+    return i;
+  }
+  function stageGeometryCurrent(c,R,i){
+    if(!Array.isArray(R?.peds)||R.peds.length||activePedestrianClaims||
+       !Array.isArray(R?.networkTrams)||R.networkTrams.some(q=>q.source!=='sim'||![q.x,q.y,q.ang].every(Number.isFinite)))return false;
+    const t=BOTEV_ROAD_STAGE,p=place({...c,s:i.station});
+    return roadClear(c.kind,p.x,p.y,p.ang)&&Math.hypot(p.x-t.x,p.y-t.y)<1e-10&&Math.abs(p.ang-t.ang)<1e-10&&
+      !R.networkTrams.some(q=>q.yieldingTo===c.id||vehicleFootprintsOverlap(c.kind,p,'tram',q,.085));
+  }
+  function stageIntention(c,R){
+    if(!ROAD_STAGE_INTENT_ENABLED)return null;
+    const i=roadStageIntents.get(c);
+    if(!i)return null;
+    if(!stageIdentityCurrent(c,i)||c.s>i.station+1e-8){i.status='invalid-identity';roadStageIntents.delete(c);return null;}
+    i.geometryKnown=stageGeometryCurrent(c,R,i);
+    if(!i.geometryKnown)i.status='unknown-stage';
+    return i;
+  }
+  function cancelStageIntention(c,i){
+    if(!ROAD_STAGE_INTENT_ENABLED||roadStageIntents.get(c)!==i)return false;
+    const owner=stageOwnerProgress(c);
+    if(!owner||owner.count||!stageIdentityCurrent(c,i)||!i.geometryKnown)return false;
+    roadStageIntents.delete(c);
+    return true;
+  }
+  function stageRoom(c,i){
+    if(!i||roadStageIntents.get(c)!==i)return Infinity;
+    if(!stageIdentityCurrent(c,i)){i.status='invalid-identity';roadStageIntents.delete(c);return Infinity;}
+    const owner=stageOwnerProgress(c),remaining=i.station-c.s;
+    if(!owner||remaining< -1e-8||owner.count&&owner.remaining>=remaining-1e-8){
+      // Never force an owner to stop or expire. Unsupported intention is not admission.
+      i.status='unknown-owner-or-station';return Infinity;
+    }
+    i.draining=owner.count>0;
+    if(i.draining){i.status='draining';return Infinity;}
+    if(!i.geometryKnown){i.status='unknown-stage';return remaining<=1e-8?0:Math.max(0,remaining);}
+    i.status=remaining<=1e-8?'staged':'approaching';
+    return Math.max(0,remaining);
+  }
+  function stageBlocksNewClaim(c){
+    if(!ROAD_STAGE_INTENT_ENABLED)return false;
+    const i=roadStageIntents.get(c);
+    return !!i&&Number.isFinite(stageRoom(c,i));
+  }
+
   function previewRouteContinuation(c,{maxEdges=6,maxDistance=8}={}){
     if(!Number.isInteger(maxEdges)||maxEdges<1||maxEdges>12||
        !Number.isFinite(maxDistance)||maxDistance<=0||maxDistance>12)
@@ -6535,6 +6636,7 @@ const Drivers = (() => {
         if(c.change)c.turn=Math.sign(c.change.off-c.change.from);
         if(c.parking)c.turn=c.parking.phase==='entering'?1:-1;
         c.blink=c.turn&&(c.change||c.parking||remain<.8)?(clock*2)%1:0;
+        const stageIntent=stageIntention(c,R);
         const body=VehicleGeometry.size(c.kind).l;
         // At the Dondukov fork the outer trailer lane crosses the normal
         // queue position. Reserve at the outer line even on green so
@@ -6878,6 +6980,9 @@ const Drivers = (() => {
         const curveRoom=railCurveRoom(c,R,midRailRoom(c,R,room));
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         room=shortLinkRoom(c,remain,body,t,R,room,step);
+        const beforeStageRoom=stageIntent?stageRoom(c,stageIntent):Infinity;
+        const stageBinding=beforeStageRoom===0&&room>0&&follow>0&&!c.waitReason;
+        if(stageIntent)room=Math.min(room,beforeStageRoom);
         if(e.sourceWayId==='22893217')room=simeonRoom(c,remain,body,room);
         for(let i=0,box=e.crossingBox;box;box=e.extraCrossings?.[i++]){
           if(c.parking||box.node.junction&&!box.through)continue;
@@ -6937,7 +7042,7 @@ const Drivers = (() => {
         if(c.waitReason==='junction'&&!e.b.signal&&!e.round){
           if(c.waitNode!==e.b){c.waitNode=e.b;c.waitSince=clock;}
         }else c.waitNode=null;
-        if(room<Infinity&&!c.waitReason)c.waitReason='queue';
+        if(room<Infinity&&!c.waitReason)c.waitReason=stageBinding&&stageIntent.status==='staged'?'road-stage':'queue';
         // Stop on the straight portion, leaving enough room to choose
         // a turn after a disconnected segment is restored.
         const terminalRoom=!c.next&&!boardEdge(e.b)?Math.max(0,remain-Math.max(body+.025,MAX_TURN_SPAN)):Infinity;
@@ -6950,6 +7055,8 @@ const Drivers = (() => {
         const turnLimit=shortTurnLimit(c,remain);
         const cruise=roadSpeed(e,c.v),nextSpeed=c.next?roadSpeed(c.next,c.v):c.v;
         const limit=Math.min(cruise,Math.sqrt(nextSpeed*nextSpeed+2*FOLLOW_BRAKE*remain));
+        const remainingStage=stageIntent?stageRoom(c,stageIntent):Infinity;
+        if(Number.isFinite(remainingStage))room=Math.min(room,remainingStage);
         const target=Math.min(c.parking?.phase==='entering'?.34:Infinity,limit,miniLimit,turnLimit,follow,Math.sqrt(Math.max(0,room)*1.8));
         c.braking=target+1e-4<(c.speed||0);
         c.speed+=(target-(c.speed||0))*Math.min(1,step*(target<c.speed?8:3));
