@@ -1038,6 +1038,16 @@ const Trams = (() => {
     }
     if(observeTurnout)observeTurnout(snapshotTurnoutRequests(turnout,ready,turnoutLimits,cells.limits));
     if(observeInterlock)observeInterlock([interlockSectionObservation('northBend',bends,bends,bendLimits),interlockSectionObservation('turnout',turnout,ready,turnoutLimits),interlockSectionObservation('botev',botev,botev,botevLimits)],served);
+    if(INTERLOCK_RAIL_CAP_ENABLED){
+      // These are the actual raw rows consumed by the native prepass.
+      // Protect every requester, including ineligible or handoff rows,
+      // not just the selected owner or a merged limiting-map owner.
+      const all=[lead,bends,uasg,westEnds,eastEnds,southEnds,loopCurveEnds,loops[0],loops[1],
+        markets,merges,returnMerges,terminal,turnout,vaz,botev,eastern,northEast,northCrossings,western,requests];
+      cells.interlockRawRequests=all.flat();
+      cells.interlockTurnout={rows:turnout,ready,limits:turnoutLimits};
+      cells.interlockRepresented=served;
+    }
     return cells;
   }
   // Keep the limiting tram separate from road priority (yieldingTo).
@@ -1381,6 +1391,7 @@ const Trams = (() => {
       if(safe<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason='live-traffic';}
       travel=Math.min(travel,safe);
     }
+    if(INTERLOCK_RAIL_CAP_ENABLED)travel=railCapLimit(tr,travel);
     // Stops are sorted along the path. Visit the first crossed platform
     // in travel order, including a terminal before the direction changes.
     const stops=tr.path.stops;
@@ -1408,6 +1419,141 @@ const Trams = (() => {
       return;
     }
     tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
+  }
+
+
+  // Private controlled rail-cap prerequisite. No road lease exists and no
+  // road admission can be issued by this component. Never enable by default.
+  const INTERLOCK_RAIL_CAP_ENABLED=false;
+  let railCapIntent=null,railCapFrame=null;
+  function railCapIdentity(tr){
+    return tr&&fleet.includes(tr)&&tr.source==='sim'&&!tr.parked&&!tr.gone&&!tr.finishing&&
+      !(tr.boarders?.length)&&[1,-1].includes(tr.dir)&&Number.isFinite(tr.s)&&Number.isFinite(tr.speed)&&tr.speed>0&&
+      Number.isFinite(tr.dwell)&&tr.dwell>=0&&Array.isArray(tr.path?.stops)&&tr.path.stops.length<=1024&&
+      tr.path.stops.every(q=>Number.isFinite(q.s)&&q.s>=0&&q.s<=tr.path.len)&&tramPathIdentity(tr)!==null;
+  }
+  function railCapEntryExit(tr){
+    const p=tr.path;
+    if(p.terminal){
+      const out=tr.dir===p.terminal,entry=out?TURNOUT_WEST:turnoutEnd(tr),exit=out?turnoutEnd(tr):TURNOUT_WEST;
+      return {entry:p.terminal>0?entry:p.len-entry,exit:p.terminal>0?exit:p.len-exit};
+    }
+    const b=p.square;
+    return b&&[b.low,b.high].every(Number.isFinite)&&b.high>b.low?
+      {entry:tr.dir>0?b.low:b.high,exit:tr.dir>0?b.high:b.low}:null;
+  }
+  function railCapSectionCohort(rows,ready,limits){
+    if(!Array.isArray(rows)||rows.length>64||!Array.isArray(ready)||!(limits instanceof Map)||
+       rows.some(q=>!railCapIdentity(q.tr)||!Number.isFinite(q.room)||!Number.isFinite(q.arrival)||typeof q.arm!=='string'))return null;
+    return rows.filter(q=>q.room< -1e-8||!ready.includes(q)||!limits.has(q.tr)).map(q=>q.tr);
+  }
+  function railCapBounds(tr,travel){
+    if(!Number.isFinite(travel)||travel<0||travel>32)return null;
+    const b=previewTramBodyBounds(tr,travel);
+    if(!b.complete||b.actorGeneration!==tramPathIdentity(tr)||b.sourceClock!==clock||b.sourceS!==tr.s||b.sourceDir!==tr.dir||
+       !b.rows.length||b.rows.some(r=>!Array.isArray(r.box)||r.box.length!==4||!r.box.every(Number.isFinite)))return null;
+    return b.rows;
+  }
+  function railCapDisjoint(a,b){
+    return !!a&&!!b&&a.every(x=>b.every(y=>x.box[2]<y.box[0]||y.box[2]<x.box[0]||x.box[3]<y.box[1]||y.box[3]<x.box[1]));
+  }
+  function requestRailCapIntent(tr){
+    if(!INTERLOCK_RAIL_CAP_ENABLED||railCapIntent||!railCapIdentity(tr)||!railCapEntryExit(tr))return false;
+    railCapIntent={actor:tr,generation:tramPathIdentity(tr),path:tr.path,dir:tr.dir,status:'requested',
+      owner:null,target:null,applied:null,withdrawRequested:false,withdrawAck:null,resumed:false,reason:null};
+    return true;
+  }
+  function railCapCurrent(i,tr){
+    return railCapIdentity(tr)&&i.actor===tr&&i.generation===tramPathIdentity(tr)&&i.path===tr.path&&i.dir===tr.dir;
+  }
+  function requestRailCapWithdrawal(tr){
+    const i=railCapIntent;
+    if(!INTERLOCK_RAIL_CAP_ENABLED||!i||!railCapCurrent(i,tr)||!i.applied||!i.ownerDrained)return false;
+    i.withdrawRequested=true;return true;
+  }
+  function railCapPrepare(cells,observations,dt,previous){
+    railCapFrame=null;
+    const i=railCapIntent;
+    if(!i||i.status==='invalid'||i.withdrawAck)return;
+    const tr=i.actor;
+    const reject=reason=>{i.status='invalid';i.reason=reason;};
+    // This prerequisite is deliberately limited to a closed rail-only
+    // controlled frame. Neither absence of a renderer nor missing road
+    // rows is evidence of an empty road roster.
+    const road=previous?.road;
+    if(!previous||previous.epoch!==interlockFrameEpoch||previous.rail?.railClock!==clock||
+       !road?.observationComplete||road.epoch!==previous.epoch||road.counts.cars!==0||road.counts.buses!==0||
+       road.counts.peds!==0||road.counts.visibleRoad!==0||road.counts.liveRows!==0||road.rows.length||road.claims.length)
+      return reject('road-roster-not-closed-empty');
+    if(!railCapCurrent(i,tr)||!cells||!Array.isArray(cells.interlockRawRequests)||!cells.interlockTurnout||
+       typeof cells.interlockRepresented!=='function'||!Array.isArray(observations)||observations.length||
+       fleet.length!==2||fleet.some(t=>!railCapIdentity(t)||cells.interlockRepresented(t)))return reject('participant-or-generation');
+    // No missing sections and no unknown source/lifecycle. Cap only an
+    // actor with zero actual native requests, not a selected or admitted one.
+    const all=cells.interlockRawRequests;
+    if(all.length>1024||all.some(q=>!fleet.includes(q.tr)||!Number.isFinite(q.room)||!Number.isFinite(q.arrival)||typeof q.arm!=='string')||
+       all.some(q=>q.tr===tr))return reject('native-request-or-incomplete');
+    const {rows,ready,limits}=cells.interlockTurnout,cohort=railCapSectionCohort(rows,ready,limits);
+    if(!cohort)return reject('native-cohort-unknown');
+    const owner=fleet.find(t=>t!==tr),route=railCapEntryExit(tr),ownerRoute=railCapEntryExit(owner);
+    if(!ownerRoute||!route)return reject('section-route-unknown');
+    const body=VehicleGeometry.size('tram'),radius=Math.hypot(body.l+.03,body.w+.03)+1e-8;
+    if(![body.l,body.w,radius].every(Number.isFinite)||body.l<=0||body.w<=0||radius<=0)return reject('body-geometry');
+    if(i.owner===null){
+      if(cohort.length!==1||cohort[0]!==owner||!rows.some(q=>q.tr===owner&&q.room< -1e-8))
+        return reject('old-native-owner-unavailable');
+      i.owner=owner;i.ownerGeneration=tramPathIdentity(owner);i.ownerPath=owner.path;i.ownerDir=owner.dir;
+      i.ownerStart=owner.s;
+      // The stop is before the .3 native detector by a full padded body
+      // diameter. This is a conservative native entrance setback, not a
+      // future road-release threshold.
+      i.target=route.entry-tr.dir*(.3+2*radius);
+      i.ownerExit=ownerRoute.exit+owner.dir*radius;
+      if(![i.target,i.ownerExit].every(Number.isFinite))return reject('station-domain');
+    }
+    if(i.owner!==owner||i.ownerGeneration!==tramPathIdentity(owner)||i.ownerPath!==owner.path||i.ownerDir!==owner.dir)
+      return reject('old-owner-generation');
+    const rem=(i.target-tr.s)*tr.dir,ownerRemaining=(turnback(owner)-owner.s)*owner.dir;
+    if(!Number.isFinite(dt)||dt<=0||dt>.1||!Number.isFinite(owner.speed)||owner.speed<0||ownerRemaining<=owner.speed*dt)return reject('owner-step-or-turnback');
+    const ownerTravel=Math.max(0,(i.ownerExit-owner.s)*owner.dir,owner.speed*dt);
+    if(!Number.isFinite(rem)||!Number.isFinite(ownerTravel)||rem< -1e-8||rem>32||ownerTravel>32||
+       tr.path.stops.some(q=>Math.abs(q.s-i.target)<=1e-8)||squareRequest(tr,i.target)||squareRequest(tr))return reject('approach-domain');
+    const a=railCapBounds(tr,Math.max(0,rem)),b=railCapBounds(owner,ownerTravel);
+    if(!railCapDisjoint(a,b))return reject('directional-envelope-conflict-or-unknown');
+    // Native section absence alone is not clearance; require measured
+    // path progression past the protected exit plus padded-body radius.
+    i.ownerDrained=!rows.some(q=>q.tr===owner)&&!cohort.includes(owner)&&
+      (owner.s-i.ownerExit)*owner.dir>=0&&(owner.s-i.ownerStart)*owner.dir>0;
+    i.geometry={clock,sections:all.length,candidateRequests:0,candidateIntervals:a.length,ownerIntervals:b.length,
+      nativeOwnerProtected:cohort.includes(owner),directionalOnly:true};
+    i.status=i.withdrawRequested?'withdrawing':i.applied?'held':'approaching';
+    railCapFrame={intent:i,actor:tr,clock,room:Math.max(0,rem),withdrawing:i.withdrawRequested,attempt:null};
+  }
+  function railCapLimit(tr,travel){
+    const f=railCapFrame;if(!f||f.actor!==tr||f.clock!==clock||f.withdrawing||!railCapCurrent(f.intent,tr))return travel;
+    const room=Math.min(travel,f.room);
+    if(room<travel-1e-8)f.attempt={before:tr.s,nativeTravel:travel,issuedTravel:room};
+    return room;
+  }
+  function railCapObserve(tr,s,dir){
+    const f=railCapFrame;
+    if(!f||f.actor!==tr||f.clock!==clock)return;
+    const i=f.intent;
+    if(!railCapCurrent(i,tr)||dir!==tr.dir){i.status='invalid';i.reason='post-advance-generation';return;}
+    if(f.withdrawing){
+      i.withdrawAck=Object.freeze({clock,s:tr.s,moved:(tr.s-s)*dir,capApplied:false});
+      i.resumed=(tr.s-s)*dir>1e-8;i.status='withdrawn';return;
+    }
+    if((tr.s-i.target)*dir>1e-8){i.status='invalid';i.reason='cap-overshoot';return;}
+    if(!i.applied&&f.attempt&&Math.abs(tr.s-i.target)<=1e-10&&Math.abs((tr.s-f.attempt.before)*dir-f.attempt.issuedTravel)<=1e-10)
+      i.applied=Object.freeze({clock,s:tr.s,nativeTravel:f.attempt.nativeTravel,issuedTravel:f.attempt.issuedTravel,actualTravel:(tr.s-f.attempt.before)*dir});
+  }
+  function railCapObservation(){
+    const i=railCapIntent;
+    return i?Object.freeze({key:'rail:'+i.actor.id,generation:i.generation,dir:i.dir,status:i.status,reason:i.reason,
+      target:i.target,owner:i.owner?.id??null,ownerExit:i.ownerExit??null,ownerDrained:!!i.ownerDrained,
+      geometry:i.geometry?Object.freeze({...i.geometry}):null,applied:i.applied?Object.freeze({...i.applied}):null,
+      withdrawAck:i.withdrawAck?Object.freeze({...i.withdrawAck}):null,resumed:i.resumed,roadAdmissionSupported:false}):null;
   }
 
   // Explicit optional observer of the same pre-advance epoch. This is diagnostic only.
@@ -1484,10 +1630,12 @@ const Trams = (() => {
       const road=typeof Drivers!=='undefined'?Drivers.captureInterlockRoadFrame(renderer,epoch,observations):null;
       lastInterlockFrame=Object.freeze({epoch,road,rail,priorRoadPose:true,railPreAdvance:true,admissionSupported:false});
     }
+    if(INTERLOCK_RAIL_CAP_ENABLED)railCapPrepare(cells,typeof SofiaLive!=='undefined'?SofiaLive.simulationRows:null,dt,INTERLOCK_FRAME_CAPTURE_ENABLED?lastInterlockFrame:null);
     for(const tr of fleet){
       if(tr.parked)continue;
       const before=pointAt(tr.path,tr.s,tr.dir),dir=tr.dir,s=tr.s,sign=tr.bodySign||1;
       advance(tr,dt,cells,before);
+      if(INTERLOCK_RAIL_CAP_ENABLED)railCapObserve(tr,s,dir);
       // Count consecutive standstill only. A partial advance can apply
       // the brake without stopping, and platform dwell is scheduled.
       if(dt>0)tr.blockedSeconds=tr.clearanceBlocked&&tr.s===s?(tr.blockedSeconds||0)+dt:0;
